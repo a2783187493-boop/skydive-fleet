@@ -121,7 +121,8 @@ async function tryProvider(prov, body, req, res, t0) {
     up = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: ac.signal });
   } catch (e) {
     clearTimeout(hdrTimer); res.off('close', onClose);
-    return { committed: false, status: 0, text: 'fetch error: ' + String(e && e.message || e).slice(0, 200), network: true };
+    const clientGone = res.destroyed || res.writableEnded;
+    return { committed: false, status: 0, text: 'fetch error: ' + String(e && e.message || e).slice(0, 200), network: !clientGone };
   }
   clearTimeout(hdrTimer);
   if (up.status >= 400) {

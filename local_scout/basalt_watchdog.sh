@@ -1,5 +1,5 @@
 #!/bin/bash
-# basalt_watchdog (launchd 300s): check 7 Basalt endpoints /health; if down -> restart remote serve (SYSTEM task) + rebuild ssh tunnel.
+# basalt_watchdog (launchd 300s): check 8 Basalt endpoints /health; if down -> restart remote serve (SYSTEM task) + rebuild ssh tunnel.
 export HOME=~
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:$HOME/node/bin
 LOG=$HOME/claude-code/scratch/local_scout/basalt_watchdog.log
@@ -12,11 +12,11 @@ mktunnel(){
     -L 127.0.0.1:$1:127.0.0.1:8082 $2 >/dev/null 2>&1
 }
 : > "$LOG.tmp"
-for pair in "18082:node5" "18083:node5" "18084:lan5070b" "18086:pc6" "18088:node8" "18089:winbox" "18090:pc12"; do
+for pair in "18082:node5" "18083:node5" "18084:lan5070b" "18085:pc5" "18086:pc6" "18087:node6" "18088:node8" "18089:winbox" "18090:pc12"; do
   ep=${pair%%:*}; host=${pair##*:}
   healthy $ep && continue
   say "ep=$ep host=$host DOWN -> remediate"
-  if [ "$host" = "node5" ]; then tn="BasaltServe"; else tn="BasaltServeSys"; fi
+  if [ "$host" = "node5" ] || [ "$host" = "node6" ]; then tn="BasaltServe"; else tn="BasaltServeSys"; fi
   $SSH $host "cmd /c \"schtasks /run /tn $tn >nul 2>&1\"" >/dev/null 2>&1
   if ! pgrep -f "ssh.*-L (127\.0\.0\.1:)?$ep:" >/dev/null 2>&1; then mktunnel $ep $host; say "  tunnel created for $ep"; fi
   ok=0

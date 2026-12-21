@@ -1,0 +1,3 @@
+$names = @('chrome.exe','msedge.exe','msedgewebview2.exe','xl_ext_chrome.exe','DingTalk.exe','DingTalkDoc.exe','WorkBuddy-app.exe','cloudmusic.exe','BaiduNetdiskUnite.exe','baidunetdiskhost.exe','wps.exe','WeChatAppEx.exe','Weixin.exe','QQ.exe','wegame.exe','wegame_env.exe','LeagueClientUxRender.exe','LeagueCrashHandler64.exe','LeagueClientUx.exe','LeagueClient.exe','icreateLol.exe','LolAICoach.exe','mpv.exe','Doubao.exe','HuyaSvc.exe','Steam.exe','SteamService.exe','JianyingPro.exe','quark_cloud_drive.exe','Feishu.exe')
+foreach ($n in $names) { & taskkill /F /IM $n 2>$null | Out-Null }
+Write-Output "KILL_DONE"
