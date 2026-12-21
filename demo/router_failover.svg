@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-labelledby="rt-title rt-desc">
+  <title id="rt-title">vectide_router.mjs — same-request failover between Vectide and Alibaba token-plan</title>
+  <desc id="rt-desc">A request from claude-agent to 127.0.0.1:18128 is tried on Vectide first while Vectide is healthy (5h remaining at least 600). On a retryable status (401, 403, 404, 408, 409, 429, 500, 502, 503, 504, 529) or network error, the router retries the same request body on Alibaba token-plan with a mapped model name before any bytes are committed to the client. A usage probe every 20 seconds flips state back to Vectide once remaining is at least 600.</desc>
+  <defs>
+    <linearGradient id="rt-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071120"/>
+      <stop offset="0.55" stop-color="#0a1628"/>
+      <stop offset="1" stop-color="#0b1a2f"/>
+    </linearGradient>
+    <radialGradient id="rt-glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#2563eb" stop-opacity="0.30"/>
+      <stop offset="0.6" stop-color="#1d4ed8" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#1d4ed8" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="rt-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#1e3a5f" opacity="0.55"/>
+    </pattern>
+    <marker id="rt-arr-blue" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0.6 L8,4.5 L0,8.4 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="rt-arr-amber" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0.6 L8,4.5 L0,8.4 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="rt-arr-green" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0.6 L8,4.5 L0,8.4 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="800" fill="url(#rt-bg)"/>
+  <ellipse cx="230" cy="60" rx="520" ry="330" fill="url(#rt-glow)"/>
+  <rect width="1200" height="800" fill="url(#rt-dots)"/>
+
+  <!-- header -->
+  <rect x="48" y="30" width="214" height="28" rx="14" fill="#0f2038" stroke="#24466f" stroke-width="1"/>
+  <circle cx="65" cy="44" r="3.5" fill="#60a5fa"/>
+  <text x="76" y="48.5" font-size="11.5" font-weight="600" letter-spacing="1.6" fill="#93c5fd">REQUEST-LEVEL FAILOVER</text>
+  <text x="1152" y="48.5" text-anchor="end" font-size="11.5" letter-spacing="1.4" fill="#64748b">VECTIDE_ROUTER.MJS · 127.0.0.1:18128</text>
+
+  <text x="48" y="98" font-size="31" font-weight="700" fill="#f8fafc">Same-request failover, <tspan fill="#60a5fa">Vectide → token-plan</tspan></text>
+  <text x="48" y="131" font-size="13.5" fill="#94a3b8">Local Anthropic /v1/messages proxy · primary chosen by a 20 s usage probe · retry happens before a single byte reaches the client</text>
+
+  <!-- probe arc: router -> Vectide -->
+  <path d="M 470 236 C 500 172, 900 164, 980 202" fill="none" stroke="#34d399" stroke-width="2.2" stroke-dasharray="2 6" stroke-linecap="round" marker-end="url(#rt-arr-green)"/>
+  <text x="720" y="160" text-anchor="middle" font-size="11.5" font-weight="600" fill="#34d399">usage probe every 20 s (VEC_PROBE_MS) → flips back to Vectide when rem ≥ 600</text>
+
+  <!-- client card -->
+  <rect x="48" y="306" width="192" height="226" rx="14" fill="#0e1a30" stroke="#1e3354" stroke-width="1.2"/>
+  <text x="66" y="336" font-size="10.5" font-weight="600" letter-spacing="1.5" fill="#64748b">CLIENT</text>
+  <text x="66" y="366" font-size="19" font-weight="700" fill="#f8fafc">claude-agent</text>
+  <text x="66" y="394" font-size="12" fill="#94a3b8">autopilot · heartbeat</text>
+  <text x="66" y="412" font-size="12" fill="#94a3b8">rescan · promo863</text>
+  <line x1="66" y1="426" x2="222" y2="426" stroke="#1e3354" stroke-width="1"/>
+  <text x="66" y="448" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#93c5fd">POST /v1/messages</text>
+  <text x="66" y="468" font-size="10.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#94a3b8">model glm-5.4 / glm-5.3-flash</text>
+  <text x="66" y="486" font-size="10.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#64748b">→ 127.0.0.1:18128</text>
+  <text x="66" y="512" font-size="11" fill="#64748b">one HTTP call — no client retry</text>
+
+  <!-- client -> router arrow -->
+  <path d="M 240 419 L 298 419" fill="none" stroke="#60a5fa" stroke-width="2.4" marker-end="url(#rt-arr-blue)"/>
+  <text x="268" y="407" text-anchor="middle" font-size="11" font-weight="600" fill="#93c5fd">POST</text>
+  <text x="268" y="438" text-anchor="middle" font-size="11" fill="#64748b">one call</text>
+
+  <!-- router card -->
+  <rect x="304" y="236" width="352" height="392" rx="14" fill="#0e1a30" stroke="#2a4a78" stroke-width="1.4"/>
+  <rect x="304" y="236" width="352" height="4" rx="2" fill="#60a5fa" opacity="0.9"/>
+  <text x="326" y="270" font-size="10.5" font-weight="600" letter-spacing="1.5" fill="#60a5fa">ROUTER</text>
+  <text x="326" y="298" font-size="19" font-weight="700" fill="#f8fafc">vectide_router.mjs</text>
+  <text x="326" y="318" font-size="12" fill="#94a3b8">Node stdlib only · Anthropic /v1/messages</text>
+  <line x1="326" y1="332" x2="634" y2="332" stroke="#1e3354" stroke-width="1"/>
+
+  <!-- step 1 -->
+  <circle cx="338" cy="358" r="10" fill="#17335c" stroke="#2f5f96" stroke-width="1"/>
+  <text x="338" y="362" text-anchor="middle" font-size="11" font-weight="700" fill="#93c5fd">1</text>
+  <text x="358" y="355" font-size="12.5" font-weight="600" fill="#e2e8f0">Order by state</text>
+  <text x="358" y="373" font-size="12" fill="#94a3b8">up → [vectide, tokenplan]; down → reverse</text>
+
+  <!-- step 2 -->
+  <circle cx="338" cy="416" r="10" fill="#17335c" stroke="#2f5f96" stroke-width="1"/>
+  <text x="338" y="420" text-anchor="middle" font-size="11" font-weight="700" fill="#93c5fd">2</text>
+  <text x="358" y="413" font-size="12.5" font-weight="600" fill="#e2e8f0">Retry the SAME request on the other side</text>
+  <text x="358" y="431" font-size="11.5" fill="#94a3b8">401 403 404 408 409 429 500 502 503 504 529</text>
+  <text x="358" y="448" font-size="11.5" fill="#94a3b8">+ network errors → client sees one response</text>
+
+  <!-- step 3 -->
+  <circle cx="338" cy="492" r="10" fill="#17335c" stroke="#2f5f96" stroke-width="1"/>
+  <text x="338" y="496" text-anchor="middle" font-size="11" font-weight="700" fill="#93c5fd">3</text>
+  <text x="358" y="489" font-size="12.5" font-weight="600" fill="#e2e8f0">Commit on first 2xx, then stream blind</text>
+  <text x="358" y="507" font-size="11.5" fill="#94a3b8">forwarded byte-for-byte · no retry after commit</text>
+
+  <!-- step 4 -->
+  <circle cx="338" cy="550" r="10" fill="#17335c" stroke="#2f5f96" stroke-width="1"/>
+  <text x="338" y="554" text-anchor="middle" font-size="11" font-weight="700" fill="#93c5fd">4</text>
+  <text x="358" y="547" font-size="12.5" font-weight="600" fill="#e2e8f0">Persist state for the dashboard narrator</text>
+  <text x="358" y="565" font-size="11.5" fill="#94a3b8">→ ~/.cache/vectide_health (up / down)</text>
+
+  <text x="326" y="604" font-size="11" fill="#64748b">keys read from ~/.dsh/secrets/ at request time · never logged</text>
+
+  <!-- router -> Vectide -->
+  <path d="M 656 296 C 700 296, 740 288, 784 288" fill="none" stroke="#60a5fa" stroke-width="2.4" marker-end="url(#rt-arr-blue)"/>
+  <text x="720" y="278" text-anchor="middle" font-size="11" font-weight="600" fill="#93c5fd">1 · primary</text>
+
+  <!-- router -> token-plan -->
+  <path d="M 656 506 C 700 506, 740 516, 784 516" fill="none" stroke="#fbbf24" stroke-width="2.4" stroke-dasharray="7 5" marker-end="url(#rt-arr-amber)"/>
+  <text x="720" y="490" text-anchor="middle" font-size="11" font-weight="600" fill="#fbbf24">2 · failover</text>
+
+  <!-- primary card -->
+  <rect x="790" y="208" width="372" height="176" rx="14" fill="#0e1a30" stroke="#1e3354" stroke-width="1.2"/>
+  <rect x="810" y="226" width="96" height="22" rx="11" fill="#0f2e28" stroke="#1f5c4c" stroke-width="1"/>
+  <text x="858" y="241" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing="1.4" fill="#34d399">PRIMARY</text>
+  <text x="1142" y="241" text-anchor="end" font-size="11" fill="#94a3b8">tried first while healthy</text>
+  <text x="810" y="282" font-size="20" font-weight="700" fill="#f8fafc">Vectide</text>
+  <text x="902" y="282" font-size="12" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#93c5fd">vectide.cn/v1/messages</text>
+  <text x="810" y="306" font-size="11.5" fill="#94a3b8">usage probe: GET /v1/usage → rem = min(remaining)</text>
+  <text x="810" y="324" font-size="11.5" fill="#94a3b8">probe every 20 s · UP when rem ≥ MIN_REM (600)</text>
+  <text x="810" y="342" font-size="11.5" fill="#fca5a5">401/403/404/408/409/429/5xx or network → marked down</text>
+  <text x="810" y="362" font-size="11" fill="#64748b">receives the original request body and model unchanged</text>
+
+  <!-- fallback card -->
+  <rect x="790" y="446" width="372" height="172" rx="14" fill="#0e1a30" stroke="#1e3354" stroke-width="1.2"/>
+  <rect x="810" y="464" width="100" height="22" rx="11" fill="#2b2410" stroke="#6b5320" stroke-width="1"/>
+  <text x="860" y="479" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing="1.4" fill="#fbbf24">FALLBACK</text>
+  <text x="1142" y="479" text-anchor="end" font-size="11" fill="#94a3b8">same request · model mapped</text>
+  <text x="810" y="520" font-size="20" font-weight="700" fill="#f8fafc">Alibaba token-plan</text>
+  <text x="810" y="542" font-size="11" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#93c5fd">token-plan.cn-beijing.maas.aliyuncs.com</text>
+  <text x="810" y="562" font-size="11.5" fill="#94a3b8">flash / haiku / small / *flash → deepseek-v4.1-flash-1017</text>
+  <text x="810" y="580" font-size="11.5" fill="#94a3b8">everything else → deepseek-v4.1-flash-1214</text>
+  <text x="810" y="600" font-size="11" fill="#64748b">if Vectide is down, token-plan is tried first</text>
+
+  <!-- footer strip -->
+  <rect x="48" y="664" width="1114" height="96" rx="12" fill="#0b1729" stroke="#1a2d4a" stroke-width="1"/>
+  <text x="68" y="692" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#94a3b8">GET /health → {ok, state, vectide_up, rem, lastProbeAgeMs, nReq, nVectide, nTokenplan, nFallback, lastErr}</text>
+  <text x="68" y="714" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#94a3b8">GET /_force?state=down|up|auto (debug) · POST /v1/messages · /v1/messages/count_tokens · /v1/models · log JSONL, 4 MB rotate</text>
+  <text x="68" y="738" font-size="11.5" fill="#64748b">Key files are read from disk per request and never logged, echoed, or written into the repo.</text>
+
+  <text x="48" y="784" font-size="10.5" fill="#475569">skydive-fleet · local_scout/vectide_router.mjs</text>
+  <text x="1152" y="784" text-anchor="end" font-size="10.5" fill="#475569">one request · two providers</text>
+</svg>

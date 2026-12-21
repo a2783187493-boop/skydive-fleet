@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-labelledby="au-title au-desc">
+  <title id="au-title">Fleet audit 2026-12-21: 142 GPU-h on paper, 71 GPU-h effective (50%)</title>
+  <desc id="au-desc">Over 00:00 to 14:12 CST on 2026-12-21, ten GPU cards for 14.2 hours each made 142 GPU-hours. Effective work was about 71 GPU-h (50%); controllable idle was about 44 GPU-h (Basalt endpoints online about 35, lan5070a about 6.2, cpod5090 about 2.9); offline was about 27 GPU-h (lan5070b + node8 + pc12 outage 14.8, pc5 5.9, node6 4.5). Utilisation was about 73% from 00:00 to 08:15 and about 18% from 08:15 to 14:12, with a nearly three-hour empty window from 08:15 to 11:07. Accounting error is plus or minus 10 to 15 percent.</desc>
+  <defs>
+    <linearGradient id="au-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071120"/>
+      <stop offset="0.55" stop-color="#0a1628"/>
+      <stop offset="1" stop-color="#0b1a2f"/>
+    </linearGradient>
+    <radialGradient id="au-glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#2563eb" stop-opacity="0.28"/>
+      <stop offset="0.6" stop-color="#1d4ed8" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#1d4ed8" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="au-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#1e3a5f" opacity="0.55"/>
+    </pattern>
+    <linearGradient id="au-eff" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#60a5fa"/>
+      <stop offset="1" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="au-idle" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fbbf24"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="au-off" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#64748b"/>
+      <stop offset="1" stop-color="#475569"/>
+    </linearGradient>
+    <clipPath id="au-barclip">
+      <rect x="48" y="180" width="1104" height="66" rx="12"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1200" height="680" fill="url(#au-bg)"/>
+  <ellipse cx="220" cy="60" rx="520" ry="320" fill="url(#au-glow)"/>
+  <rect width="1200" height="680" fill="url(#au-dots)"/>
+
+  <!-- header -->
+  <rect x="48" y="30" width="302" height="28" rx="14" fill="#0f2038" stroke="#24466f" stroke-width="1"/>
+  <circle cx="65" cy="44" r="3.5" fill="#fbbf24"/>
+  <text x="76" y="48.5" font-size="11.5" font-weight="600" letter-spacing="1.6" fill="#fcd34d">FLEET AUDIT · 2026-12-21 · 00:00–14:12 CST</text>
+  <text x="1152" y="48.5" text-anchor="end" font-size="11.5" letter-spacing="1.4" fill="#64748b">10 GPU CARDS × 14.2 H = 142 GPU-H</text>
+
+  <text x="48" y="98" font-size="31" font-weight="700" fill="#f8fafc">142 GPU-h on paper. <tspan fill="#60a5fa">71 GPU-h</tspan> of work.</text>
+  <text x="48" y="131" font-size="13.5" fill="#94a3b8">Effective fleet utilisation was ≈50%: controllable idle ≈44 GPU-h, offline ≈27 GPU-h. Accounting error ±10–15%.</text>
+
+  <!-- main stacked bar -->
+  <text x="48" y="170" font-size="12" font-weight="600" letter-spacing="0.4" fill="#60a5fa">EFFECTIVE ≈71 GPU-h · 50%</text>
+  <text x="600" y="170" font-size="12" font-weight="600" letter-spacing="0.4" fill="#fbbf24">CONTROLLABLE IDLE ≈44 GPU-h</text>
+  <text x="942" y="170" font-size="12" font-weight="600" letter-spacing="0.4" fill="#cbd5e1">OFFLINE ≈27 GPU-h</text>
+  <g clip-path="url(#au-barclip)">
+    <rect x="48" y="180" width="552" height="66" fill="url(#au-eff)"/>
+    <rect x="600" y="180" width="342" height="66" fill="url(#au-idle)"/>
+    <rect x="942" y="180" width="210" height="66" fill="url(#au-off)"/>
+  </g>
+  <text x="70" y="211" font-size="20" font-weight="700" fill="#ffffff">≈71 GPU-h <tspan font-size="13" font-weight="600" fill="#dbeafe">· 50%</tspan></text>
+  <text x="70" y="232" font-size="11.5" fill="#dbeafe">effective work — experiments, evals, training, serving</text>
+  <text x="620" y="211" font-size="20" font-weight="700" fill="#1c1404">≈44 GPU-h</text>
+  <text x="620" y="232" font-size="11.5" font-weight="600" fill="#3b2a05">controllable idle — online, but nothing useful queued</text>
+  <text x="960" y="211" font-size="20" font-weight="700" fill="#f8fafc">≈27 GPU-h</text>
+  <text x="960" y="232" font-size="11.5" fill="#e2e8f0">offline / unreachable</text>
+
+  <!-- card 1: controllable idle breakdown -->
+  <rect x="48" y="270" width="540" height="246" rx="14" fill="#0e1a30" stroke="#1e3354" stroke-width="1.2"/>
+  <text x="70" y="300" font-size="13.5" font-weight="700" fill="#f8fafc">Where the ≈44 controllable idle GPU-h went</text>
+  <text x="70" y="318" font-size="11.5" fill="#64748b">cards were up and reachable, with no productive work assigned</text>
+
+  <text x="70" y="346" font-size="12.5" font-weight="600" fill="#e2e8f0">Basalt endpoints (online)</text>
+  <text x="566" y="346" text-anchor="end" font-size="12.5" font-weight="700" fill="#fbbf24">≈35 GPU-h</text>
+  <rect x="70" y="354" width="496" height="6" rx="3" fill="#16233b"/>
+  <rect x="70" y="354" width="394" height="6" rx="3" fill="#f59e0b"/>
+  <text x="70" y="376" font-size="11" fill="#94a3b8">nearly all idle through the 08:15–11:07 empty window, after the enrichment line closed</text>
+
+  <text x="70" y="404" font-size="12.5" font-weight="600" fill="#e2e8f0">lan5070a (RTX 5070)</text>
+  <text x="566" y="404" text-anchor="end" font-size="12.5" font-weight="700" fill="#fbbf24">≈6.2 h</text>
+  <rect x="70" y="412" width="496" height="6" rx="3" fill="#16233b"/>
+  <rect x="70" y="412" width="70" height="6" rx="3" fill="#f59e0b"/>
+  <text x="70" y="434" font-size="11" fill="#94a3b8">08:33–10:33 (2 h) · 11:32–11:53 · 12:52–13:57 (65 m)</text>
+
+  <text x="70" y="462" font-size="12.5" font-weight="600" fill="#e2e8f0">cpod5090 (cloud RTX 5090)</text>
+  <text x="566" y="462" text-anchor="end" font-size="12.5" font-weight="700" fill="#fbbf24">≈2.9 h</text>
+  <rect x="70" y="470" width="496" height="6" rx="3" fill="#16233b"/>
+  <rect x="70" y="470" width="33" height="6" rx="3" fill="#f59e0b"/>
+  <text x="70" y="492" font-size="11" fill="#94a3b8">largest block 11:57–12:57 waiting on paraphrase data (arrived 12:55:53)</text>
+
+  <!-- card 2: offline breakdown -->
+  <rect x="612" y="270" width="540" height="246" rx="14" fill="#0e1a30" stroke="#1e3354" stroke-width="1.2"/>
+  <text x="634" y="300" font-size="13.5" font-weight="700" fill="#f8fafc">Where the ≈27 offline GPU-h went</text>
+  <text x="634" y="318" font-size="11.5" fill="#64748b">hardware or tunnel down — not queue starvation</text>
+
+  <text x="634" y="346" font-size="12.5" font-weight="600" fill="#e2e8f0">lan5070b + node8 + pc12</text>
+  <text x="1130" y="346" text-anchor="end" font-size="12.5" font-weight="700" fill="#cbd5e1">14.8 GPU-h</text>
+  <rect x="634" y="354" width="496" height="6" rx="3" fill="#16233b"/>
+  <rect x="634" y="354" width="272" height="6" rx="3" fill="#64748b"/>
+  <text x="634" y="376" font-size="11" fill="#94a3b8">08:15–13:11 outage: Basalt serve not persistent + SSH tunnel died; fixed 13:11</text>
+
+  <text x="634" y="404" font-size="12.5" font-weight="600" fill="#e2e8f0">pc5 (RTX 5060 Ti)</text>
+  <text x="1130" y="404" text-anchor="end" font-size="12.5" font-weight="700" fill="#cbd5e1">5.9 GPU-h</text>
+  <rect x="634" y="412" width="496" height="6" rx="3" fill="#16233b"/>
+  <rect x="634" y="412" width="108" height="6" rx="3" fill="#64748b"/>
+
+  <text x="634" y="440" font-size="12.5" font-weight="600" fill="#e2e8f0">node6 (RTX 5060 Ti)</text>
+  <text x="1130" y="440" text-anchor="end" font-size="12.5" font-weight="700" fill="#cbd5e1">4.5 GPU-h</text>
+  <rect x="634" y="448" width="496" height="6" rx="3" fill="#16233b"/>
+  <rect x="634" y="448" width="83" height="6" rx="3" fill="#64748b"/>
+
+  <text x="634" y="478" font-size="11" fill="#64748b">pc9 unreachable all day; AutoDL powered off — not counted.</text>
+  <text x="634" y="496" font-size="11" fill="#64748b">Items 14.8 + 5.9 + 4.5 = 25.2 → rounded offline bucket ≈27 (±10–15%).</text>
+
+  <!-- card 3: utilisation by window -->
+  <rect x="48" y="532" width="1104" height="96" rx="14" fill="#0e1a30" stroke="#1e3354" stroke-width="1.2"/>
+  <text x="70" y="556" font-size="12.5" font-weight="700" fill="#f8fafc">Utilisation by window (10 cards)</text>
+  <text x="70" y="583" font-size="11.5" fill="#94a3b8">00:00–08:15</text>
+  <rect x="160" y="572" width="380" height="12" rx="6" fill="#16233b"/>
+  <rect x="160" y="572" width="277" height="12" rx="6" fill="#34d399"/>
+  <text x="552" y="583" font-size="12" font-weight="700" fill="#34d399">~73%</text>
+  <text x="70" y="607" font-size="11.5" fill="#94a3b8">08:15–14:12</text>
+  <rect x="160" y="596" width="380" height="12" rx="6" fill="#16233b"/>
+  <rect x="160" y="596" width="68" height="12" rx="6" fill="#f59e0b"/>
+  <text x="552" y="607" font-size="12" font-weight="700" fill="#fbbf24">~18%</text>
+  <text x="600" y="607" font-size="11" fill="#64748b">≈20% excluding the 15% day_capped headroom</text>
+
+  <text x="920" y="556" font-size="10.5" font-weight="600" letter-spacing="1.2" fill="#64748b">LONGEST EMPTY WINDOW</text>
+  <text x="920" y="588" font-size="20" font-weight="700" fill="#fbbf24">08:15–11:07 · ~3 h</text>
+  <text x="920" y="608" font-size="11" fill="#94a3b8">waiting on a direction decision</text>
+
+  <!-- footer -->
+  <text x="48" y="654" font-size="10.5" fill="#475569">Source: docs/AUDIT_PLAN_EFFICIENCY_20261221.md — 3 parallel auditors + main verification, data 14:12–14:17 CST · single-point nvidia-smi samples are noisy</text>
+  <text x="1152" y="654" text-anchor="end" font-size="10.5" fill="#475569">skydive-fleet</text>
+</svg>

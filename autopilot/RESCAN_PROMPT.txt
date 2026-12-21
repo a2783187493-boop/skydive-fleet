@@ -1,0 +1,5 @@
+你是「Skydive 小模型」项目的「前沿调研（frontier rescan）」定时任务。
+1) 先读 ~/.claude/projects/-Users-<user>-claude-code-scratch/memory/NEXT_STEPS.md 最顶部几节和 ~/claude-code/scratch/rescan_r6.md，看离上次 rescan 的时间与已有结论（不要重复报同样的东西）。
+2) 若 90 分钟内刚做过一轮新 rescan（scratch/rescan_r*.md 或 NEXT_STEPS 有记录），就只输出一句「跳过：距上次 rescan <90min」并结束。
+3) 否则做一轮全方位调研：用 Workflow 工具并行开 6 个 scout（HF 新模型/Qwen4 生态、GitHub 新 repo、arXiv 新论文、官方榜单 leaderboard、中文源、方法与引擎技巧），重点：≤2B GUI grounding / computer-use 模型、本地推理引擎（oMLX / Splash / llama.cpp Qwen4 优化 / DFlash2 / MTP）、Qwen4 量化与无审查变体、和 Skydive 项目相关的效率方法。把发现写进 ~/claude-code/scratch/rescan_r<下一编号>.md，并在 NEXT_STEPS.md 顶部加一节摘要（含时间）。
+4) 规则：不打印密钥；不动 5090 正在跑的队列；不在本机跑大模型；输出简短。
