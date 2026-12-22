@@ -1,12 +1,12 @@
 {
- "updated": "2026-12-22 12:05",
+ "updated": "2026-12-22 12:10",
  "status": "研究素材阶段 — 未产品就绪（无单一百分比）",
  "note": "只认真实场景成功率、独立复现、端到端 p50/p95、真实机队 SLO 与可运行交付；文件存在/预注册/负结果/报告数量不计入能力。",
  "rows": [
   {
    "area": "单步 Grounder（自测，未独立复现）",
-   "value": "Solfan 0.8B SSv2 desktop-334 95.51/96.11（best-config 自测）；UI-Venus-2B ScreenSpot-Pro full 1,581 67.68%（gated 2-pass，同集选阈）；实际 side1920 部署口径：UIV 46.81% / Solfan 40.67%，atypical Solfan 46.70%，PointerBench-orig Solfan 44.40% / UIV 41.87%",
-   "status": "研究候选（未提交官方榜、无逐题预测公开）"
+   "value": "Solfan 0.8B SSv2 desktop-334 95.51/96.11（best-config 自测）；UI-Venus-2B ScreenSpot-Pro full 1,581 67.68%（gated 2-pass，同集选阈）；部署口径 side1920：**Solfan gated 51.80%（819/1581, Wilson 49.34–54.26, err=0/unparse=0；同协议 single 40.67% → +11.13pp paired CI[9.42,12.90] p≈0；vs UIV-2B single 46.81% → +5.00pp paired CI[2.78,7.46] p=4.6e-5；延迟 mean 2.36s）**；UIV single 46.81%；atypical Solfan 46.70%，PointerBench-orig Solfan 44.40% / UIV 41.87%",
+   "status": "研究候选（自测 side1920 gated 反超 UIV；未提交官方榜、无逐题预测公开/无第三方复现）"
   },
   {
    "area": "真实环境多步端到端",
