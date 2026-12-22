@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-22 11:55",
- "principle": "Skydive 达成度 = 真实测量 KPI / 目标值（capped 0..1，按样本量折扣）按权重平均；缺数据=0；文件存在/报告数量/合成刷分不计分；小样本目标（n<min_n）按 n/min_n 打折，避免 pilot 虚跳。目标是工程目标（非 Skydive 官方数字），每项都列出处与时间。",
+ "updated": "2026-12-22 14:05",
+ "principle": "内部工程记分卡：真实测量指标/BY的自定义工程目标（capped 0..1，样本量折扣）按自定义权重平均；非 Skydive 官方达成度、无行业可比性；缺数据=0；文件存在/自报/合成刷分不计分；目标不是官方数字。",
  "weights_note": "pillar weights sum to 1.0",
  "pillars": [
   {
@@ -10,22 +10,22 @@
    "targets": [
     {
      "id": "sspro_side1920",
-     "label": "SS-Pro 1,581 side1920 live HTTP (best valid)",
+     "label": "SS-Pro 1,581 side1920 live HTTP（Solfan gated 0.8B，best valid）",
      "target_pct": 60.0
     },
     {
      "id": "ssv2_desktop",
-     "label": "SSv2 desktop-334 live HTTP",
+     "label": "SSv2 desktop-334 live HTTP（UIV-1.5-2B）",
      "target_pct": 95.0
     },
     {
      "id": "atypical",
-     "label": "Atypical 1,000 side1920 (valid)",
+     "label": "Atypical 1,000 side1920（Solfan 0.8B）",
      "target_pct": 60.0
     },
     {
      "id": "pointerbench",
-     "label": "PointerBench orig 1,500 (valid)",
+     "label": "PointerBench orig 1,500 live HTTP（Solfan gated 0.8B）",
      "target_pct": 55.0
     }
    ]
@@ -42,7 +42,7 @@
     },
     {
      "id": "mac_real_e2e",
-     "label": "真实 macOS 应用连续多步（n<20 按 n/20 样本折扣）",
+     "label": "真实 macOS 连续多步（goal-only autonomous，Qwen4-35B 控制器；n<20 按 n/20 折扣）",
      "target_pct": 60.0,
      "min_n": 20
     }
@@ -55,12 +55,12 @@
    "targets": [
     {
      "id": "real_see_to_click_p50",
-     "label": "real-window see→click p50",
+     "label": "真实 macOS 自主 e2e see→click p50（Qwen4 控制器）",
      "target_ms": 300.0
     },
     {
      "id": "real_see_to_click_p95",
-     "label": "real-window see→click p95",
+     "label": "真实 macOS 自主 e2e see→click p95（Qwen4 控制器）",
      "target_ms": 800.0
     }
    ]
@@ -77,7 +77,7 @@
     },
     {
      "id": "voice_real_mic",
-     "label": "真实麦克风 + 写动作确认可用 (0/1)",
+     "label": "真实麦克风 + 写动作确认可用（需独立实测；自建 flag 不计）",
      "target_bin": 1.0
     }
    ]
@@ -94,12 +94,12 @@
     },
     {
      "id": "third_party_repro",
-     "label": "第三方独立复现 (0/1)",
+     "label": "第三方独立复现（未完成=0）",
      "target_bin": 1.0
     },
     {
      "id": "real_e2e_published",
-     "label": "真实 macOS e2e 结果已公开推送 (0/1)",
+     "label": "真实 macOS e2e 结果公开（公开自报不计交付分，仅信息项）",
      "target_bin": 1.0
     }
    ]

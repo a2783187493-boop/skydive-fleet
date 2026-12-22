@@ -49,7 +49,52 @@ NEEDS_REFILL = os.path.join(Q, 'NEEDS_REFILL')
 TICK_LOCK = os.path.join(Q, '.tick.lock')
 BASALT_WATCHDOG = os.path.join(SCR, 'local_scout', 'basalt_watchdog.sh')
 FLEET_MODE = os.path.join(SCR, 'fleet_mode.json')
+FEEDER_CONFIG = os.path.join(SCR, 'local_scout', 'feeder_config.json')
 UID = os.getuid()
+
+# 2026-12-22 ops: low-ROI synthetic autofill is permanently stopped. Synthetic commands are
+# refused by enqueue_job() and never dispatched from pending/ unless config opts in with
+# "allow_synthetic": true (or SKYDIVE_ALLOW_SYNTHETIC=1). Real work -> pipeline/real_task_queue.py.
+SYNTHETIC_CMD_PATTERNS = (
+    'q4_worker.py', 'dedup_clean_waves.py', 'run_clean_wave_', 'run_clean_7ep', 'run_clean_ep',
+)
+AUTOPILOT_LABEL = 'com.skydive.autopilot'
+
+
+def is_synthetic_cmd(cmd):
+    c = str(cmd or '')
+    return any(p in c for p in SYNTHETIC_CMD_PATTERNS)
+
+
+def synthetic_allowed():
+    if os.environ.get('SKYDIVE_ALLOW_SYNTHETIC') == '1':
+        return True
+    try:
+        cfg = json.load(open(FEEDER_CONFIG))
+        return cfg.get('allow_synthetic') is True
+    except Exception:
+        return False
+
+
+def autopilot_state():
+    """Read-only launchd query: 'running' | 'disabled' | 'not_loaded' | 'available'."""
+    if sh("pgrep -f 'autopilot/[r]un.sh' | head -1"):
+        return 'running'
+    try:
+        dis = subprocess.run(f"launchctl print-disabled gui/{UID}", shell=True,
+                             capture_output=True, text=True, timeout=10).stdout or ''
+        if f'"{AUTOPILOT_LABEL}" => disabled' in dis:
+            return 'disabled'
+    except Exception:
+        pass
+    try:
+        r = subprocess.run(f"launchctl print gui/{UID}/{AUTOPILOT_LABEL}", shell=True,
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode != 0:
+            return 'not_loaded'
+    except Exception:
+        return 'not_loaded'
+    return 'available'
 
 BASALT_PORTS = (18082, 18083, 18084, 18085, 18086, 18087, 18088, 18089, 18090)
 BASALT_HOSTS = {18082: 'node5', 18083: 'node5', 18084: 'lan5070b', 18085: 'pc5', 18086: 'pc6',
@@ -366,6 +411,23 @@ def reap(now):
                 finished = True
         if not finished:
             continue
+        # 2026-12-22 ops: if a job's wrapper died without cleaning up its process group
+        # (e.g. killed externally), stray children (run_eval workers etc.) keep occupying
+        # GPUs/Basalt. Clean the group when the leader pid is dead; if the leader is still
+        # alive a wrapper-triggered tick is running inside that group, so do not killpg.
+        nonzero = (rc == 'timeout' or rc == 'lost' or rc == 'rc?' or (isinstance(rc, int) and rc != 0))
+        if nonzero and pid and not pid_alive(pid):
+            try:
+                os.killpg(pid, 0)  # raises if no members remain
+                os.killpg(pid, signal.SIGTERM)
+                time.sleep(1.0)
+                try:
+                    os.killpg(pid, signal.SIGKILL)
+                except Exception:
+                    pass
+                say(f'ORPHAN_CLEANUP {jid} pgid={pid} (rc={rc})')
+            except Exception:
+                pass
         try:
             elapsed = now - float(open(startf).read().strip())
         except Exception:
@@ -568,6 +630,15 @@ def tick():
     for fn in pending:
         if now < not_before_ts(fn):
             continue
+        try:
+            _ptxt = open(os.path.join(PENDING, fn), errors='replace').read()
+        except Exception:
+            _ptxt = ''
+        if is_synthetic_cmd(_ptxt) and not synthetic_allowed():
+            if alert(f'SYNTHETIC_BLOCKED:{fn}',
+                     f'pending synthetic job {fn} blocked by ops policy (not dispatched; archive it)', alerts, 3600):
+                say(f'BLOCKED_SYNTHETIC_PENDING {fn} (allow_synthetic=false)')
+            continue
         lane = fn.split('__', 1)[0]
         if lane not in LANES:
             if alert(f'UNKNOWN_LANE:{lane}', f'pending {fn} has unknown lane', alerts, 3600):
@@ -647,27 +718,50 @@ def tick():
                 except Exception:
                     pass
 
-    # auto-refill: escalate to autopilot feeder when a lane is idle without work
+    # auto-refill: previously kickstarted full-permission autopilot on every idle lane.
+    # 2026-12-22 ops: detect disabled/nonexistent autopilot and log a clear skipped status;
+    # never auto-kickstart unless SKYDIVE_ALLOW_AUTOPILOT_KICKSTART=1. Real work is scheduled
+    # by pipeline/real_task_queue.py (launchd com.skydive.realqueue).
     last_kick = float(prev.get('last_kick') or 0)
+    kick_status = str(prev.get('kick_status') or 'none')
+    kick_detail = str(prev.get('kick_detail') or '')
+    kick_skip_log = float(prev.get('kick_skip_log') or 0)
     if needs_refill:
         try:
             with open(NEEDS_REFILL, 'w') as f:
-                f.write(f"{time.strftime('%F %T')} lanes={','.join(refill_why)}\n")
+                f.write(f"{time.strftime('%F %T')} lanes={','.join(refill_why)} "
+                        f"real_queue=pipeline/real_task_queue.py\n")
         except Exception:
             pass
-        auto_running = bool(sh("pgrep -f 'autopilot/[r]un.sh' | head -1"))
-        if not auto_running and now - last_kick > 120:
+        aps = autopilot_state()
+        if aps in ('disabled', 'not_loaded'):
+            kick_status = 'skipped_' + aps
+            kick_detail = f'{AUTOPILOT_LABEL} {aps.replace("_", " ")}; kickstart not attempted'
+        elif now - last_kick <= 120:
+            pass  # keep previous status while throttled
+        elif os.environ.get('SKYDIVE_ALLOW_AUTOPILOT_KICKSTART') != '1':
+            kick_status = 'skipped_policy'
+            kick_detail = 'auto-kickstart disabled (SKYDIVE_ALLOW_AUTOPILOT_KICKSTART != 1)'
+        else:
             try:
-                r = subprocess.run(f"launchctl kickstart gui/{UID}/com.skydive.autopilot",
+                r = subprocess.run(f"launchctl kickstart gui/{UID}/{AUTOPILOT_LABEL}",
                                    shell=True, capture_output=True, text=True, timeout=15)
                 kr, kerr = r.returncode, (r.stderr or '').strip()[:120]
             except Exception as e:
                 kr, kerr = -1, repr(e)
             if kr == 0:
                 last_kick = now
+                kick_status = 'kicked'
+                kick_detail = 'kickstarted autopilot'
                 say(f'KICKSTART autopilot feeder (idle lanes without work: {",".join(refill_why)})')
             else:
+                kick_status = 'failed'
+                kick_detail = f'rc={kr} {kerr}'
                 alert('KICKSTART_FAILED', f'rc={kr} {kerr}', alerts, 600)
+        if kick_status.startswith('skipped_') and now - kick_skip_log > 1800:
+            kick_skip_log = now
+            say(f'KICKSTART_SKIPPED {kick_detail} (idle lanes: {",".join(refill_why)}; '
+                f'real work -> pipeline/real_task_queue.py)')
     elif os.path.exists(NEEDS_REFILL):
         try:
             os.remove(NEEDS_REFILL)
@@ -679,7 +773,9 @@ def tick():
         'lanes': lanes_out, 'pending_total': sum(len(v) for v in pending_by_lane.values()),
         'running_total': sum(len(v) for v in own.values()),
         'needs_refill': needs_refill, 'refill_lanes': refill_why,
-        'last_kick': last_kick, 'alerts': alerts['recent'][-20:], 'alert_last': alerts['last'],
+        'last_kick': last_kick, 'kick_status': kick_status, 'kick_detail': kick_detail,
+        'kick_skip_log': kick_skip_log,
+        'alerts': alerts['recent'][-20:], 'alert_last': alerts['last'],
     }
     tmp = STATE + '.tmp'
     with open(tmp, 'w') as f:
@@ -695,7 +791,8 @@ def cmd_status():
         s = json.load(open(STATE))
     except Exception:
         print('no state.json'); return
-    print(f"{s['ts']}  mode={s['mode']}  pending={s['pending_total']} running={s['running_total']} needs_refill={s['needs_refill']}")
+    print(f"{s['ts']}  mode={s['mode']}  pending={s['pending_total']} running={s['running_total']} needs_refill={s['needs_refill']}"
+          f"  kick_status={s.get('kick_status', '?')} ({s.get('kick_detail', '')})")
     for lane, l in s['lanes'].items():
         q = ' '.join(l['queue']) if l['queue'] else '-'
         print(f"  {lane:9s} {l['status']:9s} job={l['job'] or '-':34s} elapsed={l['elapsed_s'] or 0:6}s "
@@ -706,6 +803,9 @@ def enqueue_job(lane, slug, cmd, tmo=None):
     import re as _re
     if lane not in LANES:
         raise ValueError(f'unknown lane: {lane}')
+    if is_synthetic_cmd(cmd) and not synthetic_allowed():
+        say(f'BLOCKED synthetic enqueue lane={lane} slug={slug}')
+        raise ValueError('synthetic job blocked by ops policy (allow_synthetic is false in feeder_config.json)')
     slug = _re.sub(r'[^A-Za-z0-9_.-]+', '_', slug)
     lockf = open(os.path.join(Q, '.add.lock'), 'w')
     try:

@@ -25,10 +25,19 @@ RESULTS = os.path.join(AE, 'results')
 CONFIG = os.path.join(SCR, 'local_scout', 'feeder_config.json')
 LOG = os.path.join(SCR, 'local_scout', 'feeder.log')
 
+# 2026-12-22 ops: fail-closed defaults. Every rule is OFF unless the config file
+# explicitly sets "enabled": true; synthetic rules additionally require the top-level
+# "allow_synthetic": true switch. A missing/corrupt config therefore enqueues nothing.
 DEFAULTS = {
-    'basalt_clean': {'enabled': True, 'depth': 4, 'timeout': 2400, 'max_round': 60},
-    'mac_dedup': {'enabled': True, 'timeout': 1800},
+    'allow_synthetic': False,
+    'basalt_clean': {'enabled': False, 'depth': 4, 'timeout': 2400, 'max_round': 60},
+    'mac_dedup': {'enabled': False, 'timeout': 1800},
+    'splash_q4': {'enabled': False, 'timeout': 43200, 'max_seed': 100},
+    'lane_backlog': {'enabled': False},
 }
+SYNTHETIC_RULES = ('basalt_clean', 'mac_dedup', 'splash_q4')
+ALL_RULES = ('basalt_clean', 'mac_dedup', 'splash_q4', 'lane_backlog')
+DISABLED_NOTICE_INTERVAL = 6 * 3600
 
 
 def log(msg):
@@ -40,17 +49,58 @@ def log(msg):
 
 
 def load_cfg():
-    cfg = {k: dict(v) for k, v in DEFAULTS.items()}
+    cfg = {k: (dict(v) if isinstance(v, dict) else v) for k, v in DEFAULTS.items()}
     try:
         with open(CONFIG) as f:
             user = json.load(f)
         if isinstance(user, dict):
             for k, v in user.items():
-                if isinstance(v, dict):
+                if k == 'allow_synthetic':
+                    cfg[k] = (v is True)
+                elif isinstance(v, dict):
                     cfg.setdefault(k, {}).update(v)
+                else:
+                    cfg[k] = v
     except Exception:
+        # Missing/corrupt config => keep fail-closed defaults (everything disabled).
         pass
     return cfg
+
+
+def rule_enabled(cfg, name):
+    """Return True only when rule `name` is explicitly enabled in config.
+    Synthetic rules also require the top-level allow_synthetic opt-in."""
+    c = cfg.get(name) if isinstance(cfg, dict) else None
+    if not isinstance(c, dict) or c.get('enabled') is not True:
+        return False
+    if name in SYNTHETIC_RULES and cfg.get('allow_synthetic') is not True:
+        return False
+    return True
+
+
+def _note_disabled(cfg, now):
+    """Write a single throttled status line showing the feeder is disabled (ops visibility)."""
+    if any(rule_enabled(cfg, r) for r in ALL_RULES):
+        return
+    statep = os.path.join(SCR, 'local_scout', 'feeder_state.json')
+    try:
+        st = json.load(open(statep))
+    except Exception:
+        st = {}
+    last = float(st.get('last_disabled_notice') or 0)
+    if now - last < DISABLED_NOTICE_INTERVAL:
+        return
+    log('FEEDER_DISABLED all rules off (basalt_clean=false mac_dedup=false splash_q4=false '
+        'lane_backlog=false allow_synthetic=false); synthetic autofill stopped; '
+        'real work -> pipeline/real_task_queue.py')
+    st['last_disabled_notice'] = now
+    tmp = statep + '.tmp'
+    try:
+        with open(tmp, 'w') as f:
+            json.dump(st, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, statep)
+    except Exception:
+        pass
 
 
 def _read(p):
@@ -75,9 +125,9 @@ def _lane_jobs(lane):
 
 
 def _clean_wave_rules(now, enqueue, cfg):
-    c = cfg.get('basalt_clean') or {}
-    if not c.get('enabled', True):
+    if not rule_enabled(cfg, 'basalt_clean'):
         return
+    c = cfg.get('basalt_clean') or {}
     depth = int(c.get('depth', 4))
     max_round = c.get('max_round')
     tmo = int(c.get('timeout', 2400))
@@ -110,9 +160,9 @@ def _clean_wave_rules(now, enqueue, cfg):
 
 
 def _mac_dedup_rules(now, enqueue, cfg):
-    c = cfg.get('mac_dedup') or {}
-    if not c.get('enabled', True):
+    if not rule_enabled(cfg, 'mac_dedup'):
         return
+    c = cfg.get('mac_dedup') or {}
     # coverage from dedup JSON; invalid if any round/file reported replay or worker errors
     cov = 0
     try:
@@ -155,9 +205,9 @@ def _mac_dedup_rules(now, enqueue, cfg):
 
 
 def _splash_rules(now, enqueue, cfg):
-    c = cfg.get('splash_q4') or {}
-    if not c.get('enabled', True):
+    if not rule_enabled(cfg, 'splash_q4'):
         return
+    c = cfg.get('splash_q4') or {}
     sp = [(d, fn, p) for d, fn, p in _lane_jobs('splash') if d in (PENDING, RUNNING)]
     if sp:
         return
@@ -183,7 +233,7 @@ def _backlog_rules(now, enqueue, cfg):
     """Pre-approved ready-job backlog (local_scout/lane_backlog.json): fill gpu/mac lanes to
     min_depth when no experiment is queued; skip until prereg exists; skip once done_check passes."""
     c = cfg.get('lane_backlog') or {}
-    if not c.get('enabled', True):
+    if not rule_enabled(cfg, 'lane_backlog'):
         return
     path = os.path.join(SCR, 'local_scout', 'lane_backlog.json')
     try:
@@ -208,7 +258,8 @@ def _backlog_rules(now, enqueue, cfg):
         return sum(1 for d, fn, p in _lane_jobs(lane) if d in (PENDING, RUNNING))
 
     for it in items:
-        if not isinstance(it, dict) or not it.get('enabled', True):
+        # fail-closed: backlog entries must opt in explicitly with "enabled": true
+        if not isinstance(it, dict) or it.get('enabled') is not True:
             continue
         bid, lane, cmd = it.get('id'), it.get('lane'), it.get('cmd')
         slug = it.get('slug') or bid
@@ -253,6 +304,7 @@ def run(now=None, enqueue=None, say=None):
     if enqueue is None:
         return
     cfg = load_cfg()
+    _note_disabled(cfg, now or time.time())
     for fn in (_clean_wave_rules, _mac_dedup_rules, _splash_rules, _backlog_rules):
         try:
             fn(now or time.time(), enqueue, cfg)

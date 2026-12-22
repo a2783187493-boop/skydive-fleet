@@ -69,6 +69,11 @@ def _osworld_metric():
 
 
 def _mac_e2e_metric():
+    p = os.path.join(SCR, 'pipeline', 'results', 'e2e_autonomous', 'real_mac_e2e_autonomous.json')
+    d = _read_json(p)
+    if isinstance(d, dict) and d.get('n_tasks'):
+        return (round(float(d.get('success_pct') or 0), 2), d.get('n_tasks'),
+                'pipeline/results/e2e_autonomous/real_mac_e2e_autonomous.json', _mtime(p))
     p = os.path.join(SCR, 'local_scout', 'real_mac_e2e_results.json')
     d = _read_json(p)
     if isinstance(d, dict):
@@ -84,6 +89,11 @@ def _mac_e2e_metric():
 
 
 def _real_window_metric():
+    pa = os.path.join(SCR, 'pipeline', 'results', 'e2e_autonomous', 'real_mac_e2e_autonomous.json')
+    da = _read_json(pa)
+    if isinstance(da, dict) and da.get('step_see_to_click_p50_ms'):
+        return (da.get('step_see_to_click_p50_ms'), da.get('step_see_to_click_p95_ms'),
+                da.get('success_pct'), 'pipeline/results/e2e_autonomous/real_mac_e2e_autonomous.json', _mtime(pa))
     p2 = os.path.join(SCR, 'pipeline', 'results', 'real_mac_e2e_bench.json')
     d2 = _read_json(p2)
     if isinstance(d2, dict) and d2.get('step_see_to_click_p50_ms'):
@@ -128,7 +138,8 @@ def compute(now=None):
     ])
     ssv2 = _pct_metric([(os.path.join(SCR, 'strelka_probe', 'ssv2_desktop334_uiv_http.json'), ['acc_pct'])])
     atyp = _pct_metric([(os.path.join(SCR, 'strelka_probe', 'solfan_atypical_summary.json'), ['acc_pct'])])
-    pb = _pct_metric([(os.path.join(SCR, 'strelka_probe', 'solfan_pb_orig_sameproto.json'), ['acc_pct'])])
+    pb = _pct_metric([(os.path.join(SCR, 'strelka_probe', 'solfan_pb_orig_gated_sameproto.json'), ['acc_pct']),
+                      (os.path.join(SCR, 'strelka_probe', 'solfan_pb_orig_sameproto.json'), ['acc_pct'])])
     osval = _osworld_metric()
     mace2e = _mac_e2e_metric()
     rw_p50, rw_p95, rw_acc, rw_src, rw_when = _real_window_metric()
@@ -146,15 +157,12 @@ def compute(now=None):
         'real_see_to_click_p50': (rw_p50, rw_src, rw_when),
         'real_see_to_click_p95': (rw_p95, rw_src, rw_when),
         'voice_cascade_median': (vo_val, vo_src, vo_when),
-        'voice_real_mic': (1.0 if _exists_flag('local_scout/voice_real_mic_ok.json') else 0.0,
-                           'local_scout/voice_real_mic_ok.json' if _exists_flag('local_scout/voice_real_mic_ok.json') else None, None),
+        'voice_real_mic': (None, None, None),  # self-built flag is not accepted as evidence
         'fleet_24h_acceptance': (1.0 if acc.get('overall_ok') else 0.0,
                                  'local_scout/acceptance_24h.json' if acc else None,
                                  acc.get('ts') if acc else None),
-        'third_party_repro': (1.0 if _exists_flag('local_scout/third_party_repro_ok.json') else 0.0,
-                              'local_scout/third_party_repro_ok.json' if _exists_flag('local_scout/third_party_repro_ok.json') else None, None),
-        'real_e2e_published': (1.0 if _exists_flag('local_scout/real_e2e_published_ok.json') else 0.0,
-                               'local_scout/real_e2e_published_ok.json' if _exists_flag('local_scout/real_e2e_published_ok.json') else None, None),
+        'third_party_repro': (None, None, None),  # no independent reproduction yet; not a flag-file claim
+        'real_e2e_published': (None, None, None),  # publication is informational, does not earn delivery credit
     }
 
     meas_n = {'mac_real_e2e': mace2e[1]}
@@ -203,7 +211,8 @@ def compute(now=None):
     payload = {
         'ts': time.strftime('%Y-%m-%d %H:%M:%S'),
         'overall_pct': overall,
-        'title': 'Skydive 达成度（实时·真实测量 KPI）',
+        'title': '内部工程记分卡（自定义目标/权重，非 Skydive 官方达成度）',
+        'is_internal_scorecard': True,
         'definition': cfg.get('principle'),
         'pillars': pillars,
         'notes': {
@@ -211,11 +220,11 @@ def compute(now=None):
             'real_window_bench_note': 'real 20 题 TextEdit/Safari（2026-12-21 15:22）：accuracy 是预测点击点落在目标 OCR 框内（单步选中率，未验证真实应用结果；旧版窗口坐标/点击后端 bug 已于 12-22 修复）；仅作历史延迟参考。真实多步 pilot 见 real_mac_e2e（n=2, 2026-12-22）',
             'acceptance_phase': acc.get('phase'),
             'acceptance_elapsed_h': acc.get('elapsed_h'),
-            'mac_e2e_pilot': {'n': 2, 'success_pct': mace2e[0], 'route': 'Qwen/Rule AX-first pilot', 'used_in_kpi': True},
+            'mac_e2e_autonomous': {'n': mace2e[1], 'success_pct': mace2e[0], 'controller': 'Qwen4-35B-A3B (not small model)', 'used_in_kpi': True},
             'mac_e2e_bench': {'n': mbench.get('n_tasks'), 'success_pct': mbench.get('success_pct'),
                               'by_app': mbench.get('by_app'), 'by_route': mbench.get('by_route'),
                               'p50_ms': mbench.get('step_see_to_click_p50_ms'), 'p95_ms': mbench.get('step_see_to_click_p95_ms'),
-                              'note': '20 scripted per-step tasks (12 Calculator AX-first + 8 Safari local counter OCR); all 97 steps were RuleSelector fast-path hits; not autonomous planning and NOT used as model-capability KPI credit (conservative).'},
+                              'note': '20 scripted per-step tasks; not autonomous; kept for reference only.'},
         },
     }
     return payload
@@ -239,7 +248,7 @@ def refresh():
 
 if __name__ == '__main__':
     p = refresh()
-    print(f"Skydive 达成度: {p['overall_pct']}%  ({p['ts']})")
+    print(f"内部工程指数: {p['overall_pct']}%  ({p['ts']}) [非 Skydive 官方达成度]")
     for pl in p['pillars']:
         print(f"  {pl['pct']:5.1f}% (w={pl['weight']}) {pl['name']}")
         for r in pl['rows']:
