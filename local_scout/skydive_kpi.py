@@ -72,13 +72,15 @@ def _mac_e2e_metric():
     p = os.path.join(SCR, 'local_scout', 'real_mac_e2e_results.json')
     d = _read_json(p)
     if isinstance(d, dict):
+        n = d.get('n_tasks', d.get('n'))
         for k in ('success_pct', 'success_rate'):
             if isinstance(d.get(k), (int, float)):
                 v = float(d[k])
                 if k == 'success_rate' and v <= 1.0:
                     v *= 100.0
-                return (round(v, 2), 'local_scout/real_mac_e2e_results.json', _mtime(p))
-    return (None, None, None)
+                return (round(v, 2), n if isinstance(n, (int, float)) else None,
+                        'local_scout/real_mac_e2e_results.json', _mtime(p))
+    return (None, None, None, None)
 
 
 def _real_window_metric():
@@ -127,6 +129,7 @@ def compute(now=None):
     rw_p50, rw_p95, rw_acc, rw_src, rw_when = _real_window_metric()
     vo_val, vo_src, vo_when = _voice_metric()
     acc = _read_json(os.path.join(SCR, 'local_scout', 'acceptance_24h.json')) or {}
+    mbench = _read_json(os.path.join(SCR, 'pipeline', 'results', 'real_mac_e2e_bench.json')) or {}
 
     meas = {
         'sspro_side1920': (sspro[0], sspro[1], sspro[2]),
@@ -134,7 +137,7 @@ def compute(now=None):
         'atypical': (atyp[0], atyp[1], atyp[2]),
         'pointerbench': (pb[0], pb[1], pb[2]),
         'osworld_small39': (osval[0], osval[1], osval[2]),
-        'mac_real_e2e': (mace2e[0], mace2e[1], mace2e[2]),
+        'mac_real_e2e': (mace2e[0], mace2e[2], mace2e[3]),
         'real_see_to_click_p50': (rw_p50, rw_src, rw_when),
         'real_see_to_click_p95': (rw_p95, rw_src, rw_when),
         'voice_cascade_median': (vo_val, vo_src, vo_when),
@@ -145,9 +148,11 @@ def compute(now=None):
                                  acc.get('ts') if acc else None),
         'third_party_repro': (1.0 if _exists_flag('local_scout/third_party_repro_ok.json') else 0.0,
                               'local_scout/third_party_repro_ok.json' if _exists_flag('local_scout/third_party_repro_ok.json') else None, None),
-        'real_e2e_published': (1.0 if mace2e[0] is not None else 0.0, mace2e[1], mace2e[2]),
+        'real_e2e_published': (1.0 if _exists_flag('local_scout/real_e2e_published_ok.json') else 0.0,
+                               'local_scout/real_e2e_published_ok.json' if _exists_flag('local_scout/real_e2e_published_ok.json') else None, None),
     }
 
+    meas_n = {'mac_real_e2e': mace2e[1]}
     pillars = []
     for pl in cfg.get('pillars', []):
         rows = []
@@ -155,24 +160,37 @@ def compute(now=None):
         for t in pl.get('targets', []):
             tid = t['id']
             val, src, when = meas.get(tid, (None, None, None))
+            raw_ratio = 0.0
             if val is None:
                 ratio = 0.0
                 status = 'no_data'
             elif 'target_ms' in t:
                 tgt = float(t['target_ms'])
                 ratio = min(1.0, tgt / max(val, 1e-9)) if val > 0 else 0.0
+                raw_ratio = ratio
                 status = 'target_met' if ratio >= 1.0 else 'below_target'
             elif 'target_bin' in t:
                 ratio = min(1.0, float(val) / float(t['target_bin'])) if float(t['target_bin']) > 0 else 0.0
+                raw_ratio = ratio
                 status = 'met' if ratio >= 1.0 else 'not_met'
             else:
                 tgt = float(t['target_pct'])
                 ratio = min(1.0, float(val) / tgt) if tgt > 0 else 0.0
+                raw_ratio = ratio
                 status = 'target_met' if ratio >= 1.0 else 'below_target'
+            n_val = meas_n.get(tid)
+            sample_factor = 1.0
+            if 'min_n' in t and isinstance(n_val, (int, float)) and n_val >= 0:
+                sample_factor = min(1.0, float(n_val) / float(t['min_n']))
+                if sample_factor < 1.0:
+                    ratio = raw_ratio * sample_factor
+                    status = 'small_n_discounted'
             ratios.append(ratio)
             rows.append({'id': tid, 'label': t['label'], 'value': val, 'target': t.get('target_pct', t.get('target_ms', t.get('target_bin'))),
                          'unit': 'pct' if 'target_pct' in t else ('ms' if 'target_ms' in t else 'bin'),
-                         'ratio': round(ratio, 3), 'status': status, 'source': src, 'source_time': when})
+                         'ratio': round(ratio, 3), 'raw_ratio': round(raw_ratio, 3), 'n': n_val,
+                         'min_n': t.get('min_n'), 'sample_factor': round(sample_factor, 3),
+                         'status': status, 'source': src, 'source_time': when})
         pct = round(100.0 * sum(ratios) / max(1, len(ratios)), 1) if ratios else 0.0
         pillars.append({'key': pl['key'], 'name': pl['name'], 'weight': pl['weight'], 'pct': pct, 'rows': rows})
 
@@ -185,9 +203,14 @@ def compute(now=None):
         'pillars': pillars,
         'notes': {
             'real_window_bench_accuracy': rw_acc,
-            'real_window_bench_note': 'real 20 题 TextEdit/Safari（2026-12-21 15:22；部分模拟点击）——只作延迟/真实窗口参考，多步 e2e 未做',
+            'real_window_bench_note': 'real 20 题 TextEdit/Safari（2026-12-21 15:22）：accuracy 是预测点击点落在目标 OCR 框内（单步选中率，未验证真实应用结果；旧版窗口坐标/点击后端 bug 已于 12-22 修复）；仅作历史延迟参考。真实多步 pilot 见 real_mac_e2e（n=2, 2026-12-22）',
             'acceptance_phase': acc.get('phase'),
             'acceptance_elapsed_h': acc.get('elapsed_h'),
+            'mac_e2e_pilot': {'n': 2, 'success_pct': mace2e[0], 'route': 'Qwen/Rule AX-first pilot', 'used_in_kpi': True},
+            'mac_e2e_bench': {'n': mbench.get('n_tasks'), 'success_pct': mbench.get('success_pct'),
+                              'by_app': mbench.get('by_app'), 'by_route': mbench.get('by_route'),
+                              'p50_ms': mbench.get('step_see_to_click_p50_ms'), 'p95_ms': mbench.get('step_see_to_click_p95_ms'),
+                              'note': '20 scripted per-step tasks (12 Calculator AX-first + 8 Safari local counter OCR); all 97 steps were RuleSelector fast-path hits; not autonomous planning and NOT used as model-capability KPI credit (conservative).'},
         },
     }
     return payload

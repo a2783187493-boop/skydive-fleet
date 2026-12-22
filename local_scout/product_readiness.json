@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-22 11:35",
+ "updated": "2026-12-22 12:05",
  "status": "研究素材阶段 — 未产品就绪（无单一百分比）",
  "note": "只认真实场景成功率、独立复现、端到端 p50/p95、真实机队 SLO 与可运行交付；文件存在/预注册/负结果/报告数量不计入能力。",
  "rows": [
@@ -10,13 +10,13 @@
   },
   {
    "area": "真实环境多步端到端",
-   "value": "OSWorld small39：原跑 9/39=23.1%，fix1 后合并 **10/39=25.6%**（可运行 10/35=28.6%，4 题环境错误）；真实 macOS 应用连续多步成功率/p95：**尚无数据**",
-   "status": "未就绪（最高优先级下一步）"
+   "value": "OSWorld small39：原跑 9/39=23.1%，fix1 后合并 **10/39=25.6%**（可运行 10/35=28.6%，4 题环境错误）；真实 macOS 多步：① 20-task scripted bench（12 Calculator AX-first + 8 Safari 本地 counter fixture OCR）：**20/20 任务成功**，97 步全部真实 System Events 点击（无模拟），97/97 走 RuleSelector 确定性快路径，步 p50 1122.3ms / p95 1656.9ms，wall 165.9s；② 2-task pilot（Qwen 路由，AX-first）：2/2，p50 1645.5ms / p95 3013.8ms。均为每步显式指令，不是自主规划 benchmark；小样本/限定场景，不能代表广义 Skydive 能力",
+   "status": "真实多步执行+验证已跑通（20/20 rule fast-path）；缺自主规划/Qwen 泛化多步基准"
   },
   {
    "area": "真实 macOS 窗口单步（pipeline，非端到端）",
-   "value": "20 题（TextEdit + Safari 真实窗口）：18/20 = 90% 正确；see→click p50 1946.7ms / p95 3681.4ms（2026-12-21 15:22，部分模拟点击）；真实窗口单步定位，不是多步端到端任务成功率",
-   "status": "仅单步真实窗口；多步端到端未做"
+   "value": "2026-12-21 20 题（TextEdit+Safari 真实窗口）18/20=90% 是**预测点击点落在目标 OCR 框内的单步选中率**，不是真实应用结果；12-22 发现窗口相对坐标未加窗口原点、且默认 CG helper 点击事件未实际送达（osascript System Events 点击验证有效）；已修复 pipeline 默认点击后端与坐标映射；历史 18/20 不应读作真实点击成功率；see→click p50 1946.7ms / p95 3681.4ms 仅历史参考",
+   "status": "口径已修正（非真实结果）；需用修复版重跑单步基准"
   },
   {
    "area": "合成环境回归（仅回归测试）",
@@ -25,8 +25,8 @@
   },
   {
    "area": "流式端到端 p50/p95",
-   "value": "synthetic see→click 59–125ms（in-session）；stream_opt A/B 复测 NEGATIVE（cascade p50 363.5ms）；real 臂因锁屏 INVALID；无真实应用端到端 p50/p95",
-   "status": "未接产品"
+   "value": "synthetic see→click 59–125ms（in-session）；stream_opt A/B 复测 NEGATIVE（cascade p50 363.5ms）；real 臂因锁屏 INVALID；真实 macOS 20-task bench 步 p50 1122.3ms / p95 1656.9ms（全部 rule 快路径 + System Events 真实点击）；pilot（Qwen 路由）p50 1645.5ms / p95 3013.8ms",
+   "status": "真实链路延迟仍高于目标（p50 1.12s vs 300ms）；无产品级端到端延迟"
   },
   {
    "area": "语音",
@@ -35,7 +35,7 @@
   },
   {
    "area": "机队 SLO / 交付",
-   "value": "24h 无人值守稳定观察期未满（已完成 ~0.5h）；9 个公开仓为报告+as-run 脚本（非 turnkey）；无第三方复现、无自研权重发布；HF 数据集 0 like",
+   "value": "24h 无人值守稳定观察期未满（约 1h）；9 个公开仓为报告+as-run 脚本（非 turnkey）；无第三方复现、无自研权重发布；真实 macOS pilot/bench 结果与脚本待公开发布；HF 数据集 0 like；合成冻结期间 basalt/splash/mac 部分 lane 主动空闲",
    "status": "未交付"
   }
  ]

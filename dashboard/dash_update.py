@@ -364,7 +364,9 @@ def render(ms, logs, ts, extra=None, queue=None, sched=None):
     krows = ""
     for pl in (kpi.get("pillars") or []):
         det = "；".join(
-            f"{r.get('label')}: {r.get('value') if r.get('value') is not None else '无数据'} → 目标 {r.get('target')}（{round(100 * float(r.get('ratio') or 0))}%）"
+            f"{r.get('label')}: {r.get('value') if r.get('value') is not None else '无数据'}"
+            + (f" [n={r.get('n')}, 样本折扣={r.get('sample_factor')}]" if r.get('min_n') is not None else "")
+            + f" → 目标 {r.get('target')}（{round(100 * float(r.get('ratio') or 0))}%）"
             for r in pl.get("rows", []))
         col = "#4ade80" if pl.get("pct", 0) >= 60 else ("#f59e0b" if pl.get("pct", 0) >= 25 else "#ef4444")
         krows += (f'<tr><td>{esc(pl.get("name"))}</td><td>{round(100 * float(pl.get("weight") or 0))}%</td>'

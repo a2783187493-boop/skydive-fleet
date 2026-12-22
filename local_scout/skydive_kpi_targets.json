@@ -1,30 +1,108 @@
 {
-  "updated": "2026-12-22 11:35",
-  "principle": "Skydive 达成度 = 真实测量 KPI / 目标值（capped 0..1）按权重平均；缺数据=0；文件存在/报告数量/合成刷分不计分。目标是工程目标（非 Skydive 官方数字），每项都列出处与时间。",
-  "weights_note": "pillar weights sum to 1.0",
-  "pillars": [
-    {"key": "grounder", "name": "单步定位（真实基准，部署口径）", "weight": 0.25, "targets": [
-      {"id": "sspro_side1920", "label": "SS-Pro 1,581 side1920 live HTTP (best valid)", "target_pct": 60.0},
-      {"id": "ssv2_desktop", "label": "SSv2 desktop-334 live HTTP", "target_pct": 95.0},
-      {"id": "atypical", "label": "Atypical 1,000 side1920 (valid)", "target_pct": 60.0},
-      {"id": "pointerbench", "label": "PointerBench orig 1,500 (valid)", "target_pct": 55.0}
-    ]},
-    {"key": "real_e2e", "name": "真实环境端到端任务成功率", "weight": 0.30, "targets": [
-      {"id": "osworld_small39", "label": "OSWorld small39 (real env)", "target_pct": 60.0},
-      {"id": "mac_real_e2e", "label": "真实 macOS 应用连续多步", "target_pct": 60.0}
-    ]},
-    {"key": "latency", "name": "真实窗口端到端延迟上限内", "weight": 0.20, "targets": [
-      {"id": "real_see_to_click_p50", "label": "real-window see→click p50", "target_ms": 300.0},
-      {"id": "real_see_to_click_p95", "label": "real-window see→click p95", "target_ms": 800.0}
-    ]},
-    {"key": "voice", "name": "语音安全可用", "weight": 0.15, "targets": [
-      {"id": "voice_cascade_median", "label": "cascade 话停→首音 median", "target_ms": 650.0},
-      {"id": "voice_real_mic", "label": "真实麦克风 + 写动作确认可用 (0/1)", "target_bin": 1.0}
-    ]},
-    {"key": "delivery", "name": "稳定交付（真实运行证据）", "weight": 0.10, "targets": [
-      {"id": "fleet_24h_acceptance", "label": "24h 无人机队验收通过 (0/1)", "target_bin": 1.0},
-      {"id": "third_party_repro", "label": "第三方独立复现 (0/1)", "target_bin": 1.0},
-      {"id": "real_e2e_published", "label": "真实 macOS e2e 结果已产出 (0/1)", "target_bin": 1.0}
-    ]}
-  ]
+ "updated": "2026-12-22 11:55",
+ "principle": "Skydive 达成度 = 真实测量 KPI / 目标值（capped 0..1，按样本量折扣）按权重平均；缺数据=0；文件存在/报告数量/合成刷分不计分；小样本目标（n<min_n）按 n/min_n 打折，避免 pilot 虚跳。目标是工程目标（非 Skydive 官方数字），每项都列出处与时间。",
+ "weights_note": "pillar weights sum to 1.0",
+ "pillars": [
+  {
+   "key": "grounder",
+   "name": "单步定位（真实基准，部署口径）",
+   "weight": 0.25,
+   "targets": [
+    {
+     "id": "sspro_side1920",
+     "label": "SS-Pro 1,581 side1920 live HTTP (best valid)",
+     "target_pct": 60.0
+    },
+    {
+     "id": "ssv2_desktop",
+     "label": "SSv2 desktop-334 live HTTP",
+     "target_pct": 95.0
+    },
+    {
+     "id": "atypical",
+     "label": "Atypical 1,000 side1920 (valid)",
+     "target_pct": 60.0
+    },
+    {
+     "id": "pointerbench",
+     "label": "PointerBench orig 1,500 (valid)",
+     "target_pct": 55.0
+    }
+   ]
+  },
+  {
+   "key": "real_e2e",
+   "name": "真实环境端到端任务成功率",
+   "weight": 0.3,
+   "targets": [
+    {
+     "id": "osworld_small39",
+     "label": "OSWorld small39 (real env)",
+     "target_pct": 60.0
+    },
+    {
+     "id": "mac_real_e2e",
+     "label": "真实 macOS 应用连续多步（n<20 按 n/20 样本折扣）",
+     "target_pct": 60.0,
+     "min_n": 20
+    }
+   ]
+  },
+  {
+   "key": "latency",
+   "name": "真实窗口端到端延迟上限内",
+   "weight": 0.2,
+   "targets": [
+    {
+     "id": "real_see_to_click_p50",
+     "label": "real-window see→click p50",
+     "target_ms": 300.0
+    },
+    {
+     "id": "real_see_to_click_p95",
+     "label": "real-window see→click p95",
+     "target_ms": 800.0
+    }
+   ]
+  },
+  {
+   "key": "voice",
+   "name": "语音安全可用",
+   "weight": 0.15,
+   "targets": [
+    {
+     "id": "voice_cascade_median",
+     "label": "cascade 话停→首音 median",
+     "target_ms": 650.0
+    },
+    {
+     "id": "voice_real_mic",
+     "label": "真实麦克风 + 写动作确认可用 (0/1)",
+     "target_bin": 1.0
+    }
+   ]
+  },
+  {
+   "key": "delivery",
+   "name": "稳定交付（真实运行证据）",
+   "weight": 0.1,
+   "targets": [
+    {
+     "id": "fleet_24h_acceptance",
+     "label": "24h 无人机队验收通过 (0/1)",
+     "target_bin": 1.0
+    },
+    {
+     "id": "third_party_repro",
+     "label": "第三方独立复现 (0/1)",
+     "target_bin": 1.0
+    },
+    {
+     "id": "real_e2e_published",
+     "label": "真实 macOS e2e 结果已公开推送 (0/1)",
+     "target_bin": 1.0
+    }
+   ]
+  }
+ ]
 }
