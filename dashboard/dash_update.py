@@ -399,8 +399,7 @@ small{{color:#6b7280}}
 {kpihtml}
 {prohtml}
 {ov}
-<h2>内部研究活动记账 <span class="sub">里程碑加权积分，只统计内部活动，<b>不是</b>产品完成度或 Skydive 达成度</span></h2>
-<div class="card"><table><tr><th>任务</th><th>进度</th><th>说明</th><th>状态</th></tr>{rows}</table></div>
+<details><summary class="sub">内部研究活动台账（项目内部记账；<b>不是</b> Skydive 达成度，不参与上方进度条）</summary><div class="card" style="margin-top:6px"><table><tr><th>内部事项</th><th>活动权重</th><th>说明</th><th>状态</th></tr>{rows}</table></div></details>
 {qhtml}
 {schtml}
 <h2>子智能体在干什么 <span class="sub">（本地 Qwen4 实时维护）</span></h2>
