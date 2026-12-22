@@ -8,9 +8,9 @@
   gpu5070a（lan5070a RTX 5070）· basalt（Basalt 9 端点批次 18082–18090，整批占一 lane）· splash（Mac Qwen4 :8080）· mac（Mac 本地轻任务，cap 2）· node6（node6 5060Ti，当前常离线）。
   状态：busy（队列 job 在跑）/ external（外部任务在跑）/ leased（外部占用，如子智能体）/ idle / down；还带 queue 深度与 24h 活跃%。
 - **补货规则：每个 lane 目标队列深度 ≥2；任何 lane 处于 idle 且 queue 空 = 立刻补货（这是你的第一优先级）。**
-- **确定性 feeder 已上线（local_scout/feeder.py，每个 orchestrator tick 自动跑）**：basalt clean 波次自动续排到深度 4（feeder_config.json，当前 max_round=60）、mac 去重自动跟随每轮 `r5_clean<N>_merged.json`。**不要重复排 basalt clean / mac dedup**；你只需补 gpu5090 / gpu5070a / splash / node6 以及更深的新实验。
+- **确定性 feeder 已上线（local_scout/feeder.py，每个 orchestrator tick 自动跑）**：**2026-12-22 12:35 起恢复全速：`basalt_clean`（9 端 clean wave，depth 4，max_round 200）、`splash_q4`（q4 osatlas seed 续排）、`mac_dedup`（跟随新 clean wave 自动去重）全部 enabled**。不要重复排 basalt clean / mac dedup / splash q4（feeder 自动补）；你负责补 gpu5090 / gpu5070a 的后续任务（队列深度 ≥2，提前排下一项，绝不让 5090/5070a 空转），并继续优先真实环境 eval/新候选；合成数据只作数据生产，按真实口径报告、不把合成分当产品能力。
 - **gpu5090 临时续开至 2026-12-23 09:30**：保持 gpu5090 队列深度 ≥3（在跑 + pending 合计，优先有 prereg 的高价值任务）；09:30 前必须确认 T7 备份（`backup_5090_round2.sh` 日志 `backup_round2_20261222.log`，结束应见 ROUND2_ALL_DONE + `SHA256SUMS_round2.txt`）。
-- **每轮第 0 步（在任何分析之前）**：读 `orchestrator.py status`，若有 lane idle/queue_ready=0 或 queue_depth<2 → 立即入队补齐（不要留到轮末）；并在本轮先写一行 NEXT_STEPS 顶部占位（时间 + 「本轮处理中」），避免 45 分钟看门狗终止时丢总结。
+- **每轮第 0 步（在任何分析之前）**：读 `orchestrator.py status` 与 `~/claude-code/autopilot/IDLE_NOTIFY.md`（看板/Qwen 每 120s 写入的空闲通知；URGENT=空闲/被配置暂停需立即恢复算力或补任务，INFO=等待自动链路），若有可行动 idle/queue_ready=0 或 queue_depth<2 → 立即入队补齐（不要留到轮末）；并在本轮先写一行 NEXT_STEPS 顶部占位（时间 + 「本轮处理中」），避免 45 分钟看门狗终止时丢总结。
   写法：`python3 orchestrator.py add <lane> "<slug>" "<bash command>" [timeout_s]` → 生成 pending/<lane>__<NN>_<slug>.sh；或直接写 pending 的 bash 文件（脚本自己 cd 到 scratch 里对应目录）。lane 空闲后 ≤60s 自动启动，日志 jobq/logs/<jid>.log，结果看 done/history.jsonl。
 - 若 lane 是 external / leased → 已有别的任务在跑，**别重复派**；若 down → 看 detail（如 node6 unreachable 就跳过）。
 - 补货来源：NIGHT_PLAN_20261222.md、MASTER_PLAN_20261221.md、NEXT_STEPS 待办（下一轮优先级）、absorption/INBOX.md 值得试条目、刚落地的实验的下一环。优先「现在就能跑、有现成脚本/命令」的；每条写清成功判据/止损线（预注册），别重复已封线的方向。
@@ -50,4 +50,4 @@
 【止损规则（2026-12-20 21:58 跨会话评审建议）】同一方向连续 ≥2 个独立假设被证伪/无增益 → 停止烧 GPU，写 VERDICT/结论并换方向；中途若已出现决定性负结果（如判据未过）→ 立刻停，不再追加同一方法的 GPU 实验（离线 replay/CPU 分析可以）。任何实验开跑前先写清成功判据与止损线（写进 NEXT_STEPS）。
 【看板进度数字（2026-12-22 起自动）】`dash_update.py` 每 60s 调 `local_scout/progress_engine.py` → 按 `local_scout/progress_milestones.json` 的里程碑（file/json/text 自动核验）算 task pct 与 overall，写入 `local_scout/progress.json`（看板只读它）。新 VERDICT/结果落盘后若需新里程碑：往 `progress_milestones.json` 对应 task 的 milestones 追加 `{id, w, label, check}`（check 用 file/json/text，权重和 100），**不要再手改 dash_update.py 的 TASKS/GOAL**；改完跑 `python3 local_scout/progress_engine.py` 验证（变更记 `progress_sync.log`）。
 
-【2026-12-22 11:25 外部审计后冻结（必须遵守）】默认冻结同类合成数据/刷榜/开源推广类新任务：不再新排 MockOS clean 波次（r59+ 已 paused）、不再新排 q4 osatlas 蒸馏 seed、不再做同类合成集刷分；除非有新假设 + 真正留出的真实测试。最高优先级转向**真实 macOS 应用连续多步端到端（成功率 / p95 / 可恢复性）**与真实环境（OSWorld）；5090 剩余时间的任务优先真实环境 eval/新候选，并保持队列/backlog 与 24h 验收。公开仓发布前必须脱敏（IP/用户名/绝对路径/凭证）：只用诚实分层口径（自测 vs 第三方复现、合成 vs 真实、单步 vs 端到端；内部活动积分不得当产品完成度）。看板/README 不称「已根治/SOTA」，以 `product_readiness.json` 与 `acceptance_24h.json` 为准。
+【2026-12-22 12:35 全速运行策略（用户指示，覆盖早先冻结）】**禁止无故暂停/闲置任何 lane**：basalt clean 波次、splash q4 seed、mac dedup 已恢复自动续排；gpu5090/gpu5070a 必须提前排下一项（队列深度≥2），任何 idle + queue 空必须立刻补货并排查，不得以“审计冻结”为由停算力。仍优先真实环境任务（真实 macOS 多步 / OSWorld / 真实基准 eval），但合成数据生产可用于填满 Windows/Mac 队列；报告保持诚实分层：自测 vs 第三方、合成 vs 真实、单步 vs 端到端；**合成任务不计入 Skydive 达成度 KPI/产品就绪度**，公开仓发布前必须脱敏（IP/用户名/绝对路径/凭证），不称“已根治/SOTA”。

@@ -577,7 +577,9 @@ def tick():
         if len(own.get(lane, [])) >= cap:
             continue
         if lane_state[lane] not in ('idle', 'partial'):
-            continue
+            # Splash Qwen4 keeps a long-lived external client connection; don't let it block queued q4 work.
+            if not (lane == 'splash' and lane_state[lane] == 'external'):
+                continue
         pid = start_job(fn, lane, mode, now)
         if pid:
             own.setdefault(lane, []).append(fn[:-3])

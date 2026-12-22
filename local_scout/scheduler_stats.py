@@ -104,6 +104,28 @@ def compute(now=None):
             'gaps_6h': gaps[:5], 'gap_min_6h': sum(g['min'] for g in gaps),
         }
 
+    # idle classification (audit-freeze vs actionable) — shared with qwen_dashboard/idle_notify
+    idle_summary = {}
+    try:
+        import sys as _sys
+        _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import idle_policy
+        _info = idle_policy.classify_lanes(state, now=now)
+        for _lane in lanes_out:
+            _d = _info.get(_lane) or {}
+            for _k in ('idle_reason', 'frozen', 'urgent'):
+                if _k in _d:
+                    lanes_out[_lane][_k] = _d[_k]
+        _idle = {k: v for k, v in _info.items() if v.get('status') == 'idle'}
+        idle_summary = {
+            'idle_lanes': sorted(_idle),
+            'urgent_lanes': [k for k, v in _idle.items() if v.get('urgent')],
+            'frozen_lanes': [k for k, v in _idle.items() if v.get('frozen')],
+            'reasons': {k: v.get('idle_reason') for k, v in _info.items() if v.get('status') == 'idle'},
+        }
+    except Exception as e:
+        idle_summary = {'error': repr(e)}
+
     # queue wait + goodput from history / done scripts
     starts = {}
     fins = []
@@ -184,12 +206,14 @@ def compute(now=None):
         'queue': {
             'pending': state.get('pending_total'), 'running': state.get('running_total'),
             'needs_refill': state.get('needs_refill'),
+            'refill_lanes': state.get('refill_lanes') or [],
             'wait_median_min': pctl(waits_sorted, 0.5), 'wait_p90_min': pctl(waits_sorted, 0.9),
             'wait_n_under30m': len(waits_sorted),
         },
         'goodput_24h': {'finished': len(fin24), 'ok': ok24, 'ok_pct': round(100.0 * ok24 / max(1, len(fin24)), 1),
                         'by_lane': by_lane},
         'basalt_endpoints': ep_summary,
+        'idle_summary': idle_summary,
     }
     return payload
 

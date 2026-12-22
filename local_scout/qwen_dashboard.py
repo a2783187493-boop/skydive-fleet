@@ -266,7 +266,7 @@ def collect_machines():
     return out
 
 
-def build_prompt(agents, machines):
+def build_prompt(agents, machines, idle_info=None):
     try:
         fm = json.load(open(os.path.join(ROOT, 'fleet_mode.json'))).get('mode', '?')
     except Exception:
@@ -291,6 +291,14 @@ def build_prompt(agents, machines):
         lines.append('')
     except Exception:
         pass
+    if idle_info:
+        lines.append('')
+        lines.append('## 空闲 lane 通知（idle_notify.py → 调度子智能体 inbox）')
+        for lane, v in sorted((idle_info.get('lanes') or {}).items()):
+            if v.get('status') == 'idle':
+                tag = 'URGENT' if v.get('urgent') else ('FROZEN' if v.get('frozen') else 'INFO')
+                lines.append(f"- {lane} [{tag}] idle_s={v.get('idle_s')} — {v.get('idle_reason')}")
+        lines.append(f"通知动作={idle_info.get('action')} autopilot_running={idle_info.get('autopilot_running')} inbox={idle_info.get('inbox_written')}")
     lines.append('## NEXT_STEPS 顶部（最近一轮状态 + 下一轮计划）')
     try:
         ns = open(NS, encoding='utf-8').read()
@@ -364,7 +372,13 @@ def main():
     t0 = time.time()
     agents = collect_agents()
     machines = collect_machines()
-    msgs = build_prompt(agents, machines)
+    idle_info = None
+    try:
+        import idle_notify
+        idle_info = idle_notify.observe()
+    except Exception as _e:
+        idle_info = {'error': repr(_e)}
+    msgs = build_prompt(agents, machines, idle_info)
     content, ep, sec, ctok = call_qwen(msgs)
     parsed = parse_json(content)
     if not isinstance(parsed, dict):
@@ -401,7 +415,8 @@ def main():
         overview = ''
     out = {'brain_ts': time.strftime('%Y-%m-%d %H:%M:%S'),
            'brain_model': f'Qwen4-35B-A3B · Basalt :{ep}' if ep else 'Qwen4（不可用，使用确定性回退）',
-           'brain_ok': ok, 'overview': overview, 'agents': agents, 'machines_doing': md, 'plan_24h': plan}
+           'brain_ok': ok, 'overview': overview, 'agents': agents, 'machines_doing': md, 'plan_24h': plan,
+           'idle_notify': idle_info}
     tmp = EXTRA + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(out, f, ensure_ascii=False, indent=1)

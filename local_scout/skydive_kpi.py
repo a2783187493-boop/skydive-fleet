@@ -84,6 +84,11 @@ def _mac_e2e_metric():
 
 
 def _real_window_metric():
+    p2 = os.path.join(SCR, 'pipeline', 'results', 'real_mac_e2e_bench.json')
+    d2 = _read_json(p2)
+    if isinstance(d2, dict) and d2.get('step_see_to_click_p50_ms'):
+        return (d2.get('step_see_to_click_p50_ms'), d2.get('step_see_to_click_p95_ms'),
+                d2.get('success_pct'), 'pipeline/results/real_mac_e2e_bench.json', _mtime(p2))
     p = os.path.join(SCR, 'pipeline', 'results', 'bench_results.json')
     d = _read_json(p)
     if isinstance(d, dict):

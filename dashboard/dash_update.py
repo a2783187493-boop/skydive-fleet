@@ -213,6 +213,14 @@ def read_acceptance():
         pass
     return {}
 
+def read_idle():
+    try:
+        a = json.load(open(os.path.join(HOME, "claude-code", "scratch", "local_scout", "idle_notify.json")))
+        if isinstance(a, dict): return a
+    except Exception:
+        pass
+    return {}
+
 def refresh_kpi():
     try:
         import importlib.util
@@ -249,7 +257,7 @@ GOAL = {
     "skydive": "≤2B 不可能；12–24 个月研究级",
 }
 
-def render(ms, logs, ts, extra=None, queue=None, sched=None):
+def render(ms, logs, ts, extra=None, queue=None, sched=None, idle=None):
     tasks, goal = load_progress()
     def esc(s): return html.escape(str(s or ""))
     def bar(pct, color="#4ade80"):
@@ -290,12 +298,35 @@ def render(ms, logs, ts, extra=None, queue=None, sched=None):
               f'<span class="sub">Qwen4 看板维护 · {esc(brain_ts)} · {esc(extra.get("brain_model",""))}</span>'
               f'<div style="margin-top:4px">{esc(overview)}</div></div>')
     mrow = ""
+    q0 = queue or {}
+    qlanes = q0.get("lanes") or {}
+    key2lane = {"Mac Studio": "splash", "cpod5090": "gpu5090", "lan5070a": "gpu5070a",
+                "lan5070b": "basalt", "pc5": "basalt", "pc6": "basalt", "winbox": "basalt", "pc12": "basalt",
+                "node5": "basalt", "node6": "node6", "node8": "basalt"}
     for m in ms:
         st = m["status"]; dot = "g" if st == "up" else ("y" if st in ("ssh未解", "down/unknown", "retired") else "r")
         util = m.get("util")
         u = (f'<span class="util u{min(100, int(util or 0)) // 25}">{util}%</span>' if util is not None else "—")
         doing = md.get(m.get("key", ""), "") or md.get(m["name"], "")
-        mrow += f'<tr><td><span class="dot {dot}"></span>{esc(m["name"])}<br><small>{esc(m["addr"])}</small></td><td>{esc(m["gpu"])}</td><td>{u}</td><td>{esc(m["mem"])}</td><td class="doing">{esc(doing)}</td><td class="note">{esc(m["note"])}</td></tr>'
+        note_txt = m["note"]
+        lk = key2lane.get(m.get("key"))
+        ld = qlanes.get(lk) if lk else None
+        if ld:
+            if ld.get("job"):
+                doing = f"运行 job: {ld.get('job')} ({int(ld.get('elapsed_s') or 0)}s)"
+                if lk == "gpu5070a":
+                    note_txt = f"gpu5070a busy · {ld.get('job')} · PT util 瞬时 {util if util is not None else '—'}%（Solfan 0.8B gated 单请求低占空，非空闲）"
+                elif lk == "basalt":
+                    note_txt = f"Basalt wave: {ld.get('job')} · {ld.get('detail','')}"
+                elif lk in ("splash", "gpu5090"):
+                    note_txt = f"{lk} busy · {ld.get('job')}"
+            elif ld.get("status") == "external":
+                doing = "外部客户端在用"
+            elif ld.get("status") == "idle":
+                doing = "空闲（无任务）"
+            elif ld.get("status") == "down":
+                doing = "离线/不可达"
+        mrow += f'<tr><td><span class="dot {dot}"></span>{esc(m["name"])}<br><small>{esc(m["addr"])}</small></td><td>{esc(m["gpu"])}</td><td>{u}</td><td>{esc(m["mem"])}</td><td class="doing">{esc(doing)}</td><td class="note">{esc(note_txt)}</td></tr>'
     q = queue or {}
     qrow = ""
     for lane, l in (q.get("lanes") or {}).items():
@@ -315,7 +346,7 @@ def render(ms, logs, ts, extra=None, queue=None, sched=None):
         qrow = '<tr><td colspan="7" class="note">（orchestrator state.json 缺失）</td></tr>'
     qal = "".join(f'<div class="note">· {esc(a)}</div>' for a in (q.get("alerts") or [])[-3:])
     qhtml = (f'<h2>资源调度队列 <span class="sub">orchestrator · 每 60s · mode={esc(q.get("mode", "?"))} · '
-             f'pending={q.get("pending_total", 0)} · running={q.get("running_total", 0)} · {esc(q.get("ts", ""))}</span></h2>'
+             f'pending={q.get("pending_total", 0)} · running={q.get("running_total", 0)} · needs_refill={esc(q.get("needs_refill"))} {esc(",".join(q.get("refill_lanes") or []))} · {esc(q.get("ts", ""))}</span></h2>'
              f'<div class="card"><table><tr><th>lane</th><th>状态</th><th>当前任务</th><th>排队</th><th>可跑/深度</th><th>24h活跃</th><th>探测</th></tr>{qrow}</table>{qal}</div>')
     sched = sched or {}
     sl = sched.get("lanes") or {}
@@ -325,7 +356,10 @@ def render(ms, logs, ts, extra=None, queue=None, sched=None):
         st = d.get("status", "?")
         ldot = {"busy": "g", "partial": "g", "external": "g", "leased": "y", "idle": "r", "down": "r"}.get(st, "y")
         gaps = "; ".join(f"{g.get('start')}-{g.get('end')} {g.get('min')}m({g.get('status')})" for g in (d.get("gaps_6h") or [])[:3]) or "—"
-        srow += (f'<tr><td><span class="dot {ldot}"></span>{esc(lane)}</td><td>{esc(st)}</td>'
+        st_txt = esc(st)
+        if st == 'idle' and d.get('idle_reason'):
+            st_txt += f'<div class="note">{esc(d.get("idle_reason"))}</div>'
+        srow += (f'<tr><td><span class="dot {ldot}"></span>{esc(lane)}</td><td>{st_txt}</td>'
                  f'<td>{esc(d.get("active_1h"))}%</td><td>{esc(d.get("active_6h"))}%</td><td>{esc(d.get("active_24h"))}%</td>'
                  f'<td>{esc(d.get("gap_min_6h"))}m</td><td class="note">{esc(gaps)}</td></tr>')
     if not srow:
@@ -342,12 +376,26 @@ def render(ms, logs, ts, extra=None, queue=None, sched=None):
         acc_txt = (f'<div class="note" style="margin-top:6px;color:#f59e0b"><b>24h 无人值守验收：{esc(acc.get("phase"))}</b> · '
                    f'观察 {esc(acc.get("elapsed_h"))}/{esc(acc.get("required_h"))}h · {esc(acc.get("statement",""))}'
                    + (f' · 未过项: {esc(", ".join(fails))}' if fails else '') + '</div>')
+    idle = idle or {}
+    inote = ""
+    if idle:
+        iparts = []
+        for lane in ["gpu5090", "gpu5070a", "basalt", "splash", "mac", "node6"]:
+            v = (idle.get("lanes") or {}).get(lane)
+            if v and v.get("status") == "idle":
+                tag = "URGENT" if v.get("urgent") else ("FROZEN" if v.get("frozen") else "INFO")
+                iparts.append(f"{lane}[{tag}]: {v.get('idle_reason')}")
+        if iparts:
+            inote = (f'<div class="note" style="margin-top:6px"><b style="color:#f59e0b">空闲→调度通知</b>'
+                     f'（Qwen看板/120s → autopilot inbox）：' + "；".join(esc(x) for x in iparts)
+                     + f' · action={esc(idle.get("action"))} · autopilot_running={esc(idle.get("autopilot_running"))}'
+                     + f' · inbox={esc(idle.get("last_inbox_ts") or "未写")}</div>')
     schtml = (f'<h2>调度效率 / 空档审计 <span class="sub">自动 · {esc(sched.get("ts", ""))} · 看 1h/6h 短窗口，别只看 24h 均值</span></h2>'
-              f'<div class="card"><table><tr><th>lane</th><th>当前</th><th>近 1h</th><th>近 6h</th><th>24h</th><th>6h 空档</th><th>6h 内空档区间（idle=没活 / down=机器不可达）</th></tr>{srow}</table>'
-              f'<div class="note" style="margin-top:6px">队列: pending={esc(qs.get("pending"))} running={esc(qs.get("running"))} · 非延迟 job 等待 median={esc(qs.get("wait_median_min"))}m p90={esc(qs.get("wait_p90_min"))}m (n={esc(qs.get("wait_n_under30m"))}) · '
+              f'<div class="card"><table><tr><th>lane</th><th>当前 / 空闲原因</th><th>近 1h</th><th>近 6h</th><th>24h</th><th>6h 空档</th><th>6h 内空档区间（idle=没活 / down=机器不可达）</th></tr>{srow}</table>'
+              f'<div class="note" style="margin-top:6px">队列: pending={esc(qs.get("pending"))} running={esc(qs.get("running"))} needs_refill={esc(qs.get("needs_refill"))} {esc(",".join(qs.get("refill_lanes") or []))} · 非延迟 job 等待 median={esc(qs.get("wait_median_min"))}m p90={esc(qs.get("wait_p90_min"))}m (n={esc(qs.get("wait_n_under30m"))}) · '
               f'24h 完成 {esc(gp.get("finished"))} 个 / rc0 {esc(gp.get("ok_pct"))}% · '
               f'Basalt 端点最近波次活跃: {esc(rec)}（均 {esc(be.get("avg_active"))}/{esc(be.get("avg_slots"))}；历史缺勤 {esc(skipped)}）</div>'
-              f'{acc_txt}</div>')
+              f'{inote}{acc_txt}</div>')
     prod = read_product()
     prow = ""
     for x in (prod.get("rows") or []):
@@ -431,10 +479,27 @@ def main():
     logs = read_logs()
     extra = read_extra()
     queue = read_queue()
+    qlanes = (queue or {}).get("lanes") or {}
+    key2lane = {"Mac Studio": "splash", "cpod5090": "gpu5090", "lan5070a": "gpu5070a",
+                "lan5070b": "basalt", "pc5": "basalt", "pc6": "basalt", "winbox": "basalt", "pc12": "basalt",
+                "node5": "basalt", "node6": "node6", "node8": "basalt"}
+    for m in ms:
+        lk = key2lane.get(m.get("key"))
+        ld = qlanes.get(lk) if lk else None
+        if ld and ld.get("job"):
+            if lk == "gpu5070a":
+                m["note"] = f"gpu5070a busy · {ld.get('job')} · util 瞬时 {m.get('util')}%（Solfan gated 单请求低占空，非空闲）"
+            elif lk == "basalt":
+                m["note"] = f"Basalt wave: {ld.get('job')} · {ld.get('detail','')}"
+            elif lk in ("splash", "gpu5090"):
+                m["note"] = f"{lk} busy · {ld.get('job')}"
+        elif ld and ld.get("status") == "idle":
+            m["note"] = m.get("note", "") + " · lane idle"
     prod = read_product()
-    status = {"ts": ts, "goal": goal, "tasks": [{"name": n, "pct": p, "note": d, "state": st} for n, p, d, st in tasks], "machines": ms, "logs": logs, "brain": extra, "queue": queue, "sched": sched, "product": prod, "skydive_kpi": kpi}
+    idle = read_idle()
+    status = {"ts": ts, "goal": goal, "tasks": [{"name": n, "pct": p, "note": d, "state": st} for n, p, d, st in tasks], "machines": ms, "logs": logs, "brain": extra, "queue": queue, "sched": sched, "product": prod, "skydive_kpi": kpi, "idle_notify": idle}
     try:
-        html_txt = render(ms, logs, ts, extra, queue, sched)
+        html_txt = render(ms, logs, ts, extra, queue, sched, idle)
         tmp = OUT_JSON + ".tmp"
         json.dump(status, open(tmp, "w"), ensure_ascii=False, indent=1)
         os.replace(tmp, OUT_JSON)
