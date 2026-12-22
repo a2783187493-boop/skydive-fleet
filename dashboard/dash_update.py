@@ -213,6 +213,25 @@ def read_acceptance():
         pass
     return {}
 
+def refresh_kpi():
+    try:
+        import importlib.util
+        p = os.path.join(HOME, "claude-code", "scratch", "local_scout", "skydive_kpi.py")
+        spec = importlib.util.spec_from_file_location("skydive_kpi", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.refresh()
+    except Exception:
+        pass
+
+def read_kpi():
+    try:
+        k = json.load(open(os.path.join(HOME, "claude-code", "scratch", "local_scout", "skydive_kpi.json")))
+        if isinstance(k, dict): return k
+    except Exception:
+        pass
+    return {}
+
 TASKS = [
     ("单步 Grounder 选型（阶段 1）", 97, "Solfan v1 SSv2 95.51/96.11 · UI-Venus 67.68% SS-Pro / 93.95 SSv2（开源 skydive-grounder）；新增 SS-Pro 1080p-side 46.81% (UIV) / SSv2-variants 93–95% report-only；拒答/验证/仲裁多条线封线", "已完成"),
     ("数据 & 训练（阶段 2）", 70, "GP-rel 线封线（v1→…→UIV-LoRA 边界 NULL）；**Planner SFT（Qwen3.5-0.8B）成功**：clean51 98%（50/51）· Hard16 100%（16/16 in-domain），held-out clean_val20 77.8%（7/9）· 未见 Hard16 50%（8/16，zero-shot 0/16）；Hard 4-fold CV 11/16；clean 教师波次 r8–r49（r32+ 357/轮，去重唯一 4715）", "进行中"),
@@ -340,6 +359,22 @@ def render(ms, logs, ts, extra=None, queue=None, sched=None):
                f'<div class="card"><div class="big" style="font-size:18px;color:#f59e0b">{esc(prod.get("status", "未评估"))}</div>'
                f'<div class="note" style="margin:4px 0 8px">{esc(prod.get("note", ""))}</div>'
                f'<table><tr><th>领域</th><th>真实读数（含口径）</th><th>状态</th></tr>{prow}</table></div>')
+    kpi = read_kpi()
+    kp = kpi.get("overall_pct", 0)
+    krows = ""
+    for pl in (kpi.get("pillars") or []):
+        det = "；".join(
+            f"{r.get('label')}: {r.get('value') if r.get('value') is not None else '无数据'} → 目标 {r.get('target')}（{round(100 * float(r.get('ratio') or 0))}%）"
+            for r in pl.get("rows", []))
+        col = "#4ade80" if pl.get("pct", 0) >= 60 else ("#f59e0b" if pl.get("pct", 0) >= 25 else "#ef4444")
+        krows += (f'<tr><td>{esc(pl.get("name"))}</td><td>{round(100 * float(pl.get("weight") or 0))}%</td>'
+                  f'<td><b>{pl.get("pct")}%</b></td><td>{bar(pl.get("pct", 0), col)}</td><td class="note">{esc(det)}</td></tr>')
+    if not krows:
+        krows = '<tr><td colspan="5" class="note">（skydive_kpi.json 缺失）</td></tr>'
+    kpihtml = (f'<h2>Skydive 达成度 <span class="sub">实时 · 只认真实测量 KPI / 目标（缺数据=0；文件存在/报告数量/合成刷分不计分） · 自动重算于 {esc(kpi.get("ts", ""))}</span></h2>'
+               f'<div class="card"><div class="big" style="font-size:32px">{kp}%</div>{bar(kp, "#60a5fa")}'
+               f'<div class="note" style="margin:6px 0 8px">{esc(kpi.get("definition", ""))}</div>'
+               f'<table><tr><th>支柱</th><th>权重</th><th>达成</th><th></th><th>实测值 → 目标（出处与时间见 skydive_kpi.json）</th></tr>{krows}</table></div>')
     goalbar = bar(goal["overall"], "#60a5fa")
     return f"""<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta http-equiv="refresh" content="30">
 <title>Skydive 任务看板</title>
@@ -361,13 +396,7 @@ th{{color:#9ca3af;font-weight:500;font-size:12px}} .note{{color:#9ca3af;font-siz
 small{{color:#6b7280}}
 </style></head><body><div class="wrap">
 <h1>Skydive 小模型 · 任务进度看板 <span class="sub">— 自动刷新 30s · 生成于 {ts}</span></h1>
-<div class="card"><div style="display:flex;align-items:center;gap:14px">
-<div class="big">{goal['overall']}%</div><div style="flex:1">{goalbar}<div class="sub">内部研究活动记账（非产品完成度/非 Skydive 达成度）· {esc(goal.get("asof", ""))} · {esc(goal.get("basis", ""))}</div></div></div>
-<div class="mile" style="margin-top:10px">
-<div class="m"><b>可用 v0.1</b><br><small>60–75% 体验 · p50 0.5–1s · 多步 50–70%</small><br>{esc(goal.get('v01', ''))}</div>
-<div class="m"><b>接近 90% 体验</b><br><small>2–4B 快模型 + 35B-A3B 云规划器 + 流式管线</small><br>{esc(goal.get('p90', ''))}</div>
-<div class="m"><b>真·Skydive 同级</b><br><small>Terra 级 + 276ms + 全模态</small><br>{esc(goal.get('skydive', ''))}</div>
-</div></div>
+{kpihtml}
 {prohtml}
 {ov}
 <h2>内部研究活动记账 <span class="sub">里程碑加权积分，只统计内部活动，<b>不是</b>产品完成度或 Skydive 达成度</span></h2>
@@ -393,6 +422,8 @@ def main():
     refresh_progress()
     refresh_sched()
     refresh_acceptance()
+    refresh_kpi()
+    kpi = read_kpi()
     tasks, goal = load_progress()
     sched = read_sched()
     ms = collect_machines()
@@ -400,7 +431,7 @@ def main():
     extra = read_extra()
     queue = read_queue()
     prod = read_product()
-    status = {"ts": ts, "goal": goal, "tasks": [{"name": n, "pct": p, "note": d, "state": st} for n, p, d, st in tasks], "machines": ms, "logs": logs, "brain": extra, "queue": queue, "sched": sched, "product": prod}
+    status = {"ts": ts, "goal": goal, "tasks": [{"name": n, "pct": p, "note": d, "state": st} for n, p, d, st in tasks], "machines": ms, "logs": logs, "brain": extra, "queue": queue, "sched": sched, "product": prod, "skydive_kpi": kpi}
     try:
         html_txt = render(ms, logs, ts, extra, queue, sched)
         tmp = OUT_JSON + ".tmp"

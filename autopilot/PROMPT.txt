@@ -49,3 +49,5 @@
 
 【止损规则（2026-12-20 21:58 跨会话评审建议）】同一方向连续 ≥2 个独立假设被证伪/无增益 → 停止烧 GPU，写 VERDICT/结论并换方向；中途若已出现决定性负结果（如判据未过）→ 立刻停，不再追加同一方法的 GPU 实验（离线 replay/CPU 分析可以）。任何实验开跑前先写清成功判据与止损线（写进 NEXT_STEPS）。
 【看板进度数字（2026-12-22 起自动）】`dash_update.py` 每 60s 调 `local_scout/progress_engine.py` → 按 `local_scout/progress_milestones.json` 的里程碑（file/json/text 自动核验）算 task pct 与 overall，写入 `local_scout/progress.json`（看板只读它）。新 VERDICT/结果落盘后若需新里程碑：往 `progress_milestones.json` 对应 task 的 milestones 追加 `{id, w, label, check}`（check 用 file/json/text，权重和 100），**不要再手改 dash_update.py 的 TASKS/GOAL**；改完跑 `python3 local_scout/progress_engine.py` 验证（变更记 `progress_sync.log`）。
+
+【2026-12-22 11:25 外部审计后冻结（必须遵守）】默认冻结同类合成数据/刷榜/开源推广类新任务：不再新排 MockOS clean 波次（r59+ 已 paused）、不再新排 q4 osatlas 蒸馏 seed、不再做同类合成集刷分；除非有新假设 + 真正留出的真实测试。最高优先级转向**真实 macOS 应用连续多步端到端（成功率 / p95 / 可恢复性）**与真实环境（OSWorld）；5090 剩余时间的任务优先真实环境 eval/新候选，并保持队列/backlog 与 24h 验收。公开仓发布前必须脱敏（IP/用户名/绝对路径/凭证）：只用诚实分层口径（自测 vs 第三方复现、合成 vs 真实、单步 vs 端到端；内部活动积分不得当产品完成度）。看板/README 不称「已根治/SOTA」，以 `product_readiness.json` 与 `acceptance_24h.json` 为准。
