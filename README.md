@@ -2,13 +2,15 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Orchestrator: macOS launchd](https://img.shields.io/badge/Orchestrator-macOS%20launchd-111827.svg)](#how-it-fits-together)
-[![Basalt mesh: 7 tunnels · 6 hosts](https://img.shields.io/badge/Basalt%20mesh-7%20tunnels%20%C2%B7%206%20hosts-2563eb.svg)](#basalt-endpoint-mesh-and-watchdog)
+[![Basalt mesh: 9 endpoints · 8 hosts](https://img.shields.io/badge/Basalt%20mesh-9%20endpoints%20%C2%B7%208%20hosts-2563eb.svg)](#basalt-endpoint-mesh-and-watchdog)
 [![Router: Vectide ↔ token-plan failover](https://img.shields.io/badge/Router-Vectide%20%E2%86%94%20token--plan%20failover-16a34a.svg)](#vectide-router-same-request-failover)
 [![Audit day: 71/142 GPU-h (50%)](https://img.shields.io/badge/Audit%20day-71%2F142%20GPU--h%20%2850%25%29-f59e0b.svg)](#the-audit-what-a-full-day-actually-cost)
 
 **One Mac Studio orchestrating a mixed fleet — local Windows GPU hosts plus a cloud RTX 5090 — with a self-healing SSH tunnel mesh, a request-level Claude API failover router, and a dashboard that a local Qwen4 writes every two minutes.**
 
-The whole control plane is `launchd` jobs, bash, Python stdlib, and one Node script. It probes 11 machines every 60 s, keeps 7 localhost Basalt endpoints alive across 6 Windows hosts, routes every `claude-agent` call through `vectide_router.mjs` (Vectide ↔ Alibaba token-plan with same-request failover and a 20 s recovery probe), runs three scheduled Claude agents (autopilot / heartbeat / rescan), flips the Windows fleet between a weekday **day_capped** profile (≤85% utilisation) and a **night_full** profile, and offloads GitHub / forum / inbox scouting to local Qwen4-35B-A3B.
+The whole control plane is `launchd` jobs, bash, Python stdlib, and one Node script. It probes 11 machines every 60 s, keeps 9 localhost Basalt endpoints configured across 8 Windows hosts, routes every `claude-agent` call through `vectide_router.mjs` (Vectide ↔ Alibaba token-plan with same-request failover and a 20 s recovery probe), runs three scheduled Claude agents (autopilot / heartbeat / rescan), flips the Windows fleet between a weekday **day_capped** profile (≤85% utilisation) and a **night_full** profile, and offloads GitHub / forum / inbox scouting to local Qwen4-35B-A3B.
+
+> **Honest status (2026-12-22):** these orchestration fixes (deterministic feeder, event-driven dispatch, idle audit) are **patches under a 24-hour observation window**, not a proven "root-cause fix" yet; see acceptance criteria in the repo. This is a single-operator setup, not a hardened multi-tenant service — the dashboard/router must bind loopback only, and unattended agents run with broad permissions (see Limitations). Secrets must never be committed.
 
 It also ships its own unflattering audit: on 2026-12-21 the 10-card fleet delivered only **≈71 of 142 GPU-h (50%)** effective work — a ~3 h empty window, a 14.8 GPU-h Basalt outage, and 84% of autopilot rounds ending abnormally.
 
@@ -26,17 +28,20 @@ It also ships its own unflattering audit: on 2026-12-21 the 10-card fleet delive
 |---|---|---|---|
 | Fleet collector | `dashboard/dash_update.py` | 60 s (`com.skydive.dashboard`) | Probes **11 machines** (local Mac `:8080`, cloud 5090, 9 LAN Windows hosts); writes `dashboard.html` + `dashboard_status.json` |
 | Dashboard narrator | `local_scout/qwen_dashboard.py` | 120 s (`com.skydive.qwen-dashboard`) | Local **Qwen4-35B-A3B** over 7 Basalt endpoints → `overview` / per-agent & per-machine `doing` / `plan_24h` JSON; snapshot run: **97 tok/s** (963 tok / 9.9 s) on Basalt `:18082` |
-| Basalt mesh watchdog | `local_scout/basalt_watchdog.sh` | 300 s (`launchd`) | 7 endpoints → 6 Windows hosts (`:18082`–`:18090`); `/health` → `schtasks /run` + SSH tunnel rebuild; 8×5 s retry |
+| Basalt mesh watchdog | `local_scout/basalt_watchdog.sh` | 300 s (`launchd`) | 9 endpoints → 7 Windows hosts (`:18082`–`:18090`); `/health` → `schtasks /run` + SSH tunnel rebuild; 8×5 s retry |
 | Claude failover router | `local_scout/vectide_router.mjs` | per request + 20 s probe | `127.0.0.1:18128`, Anthropic `/v1/messages`; Vectide primary, token-plan fallback, `MIN_REM=600` |
-| Autopilot agent | `autopilot/run.sh`, `PROMPT.txt` | 30 min | `claude-agent` headless, 160 turns, 35 min watchdog (2100 s), `mkdir` lock |
-| Heartbeat agent | `autopilot/run_heartbeat.sh`, `HEARTBEAT_PROMPT.txt` | 60 min | 80 turns, ~18 min watchdog (1100 s) |
-| Rescan agent | `autopilot/run_rescan.sh`, `RESCAN_PROMPT.txt` | 4 h → 8 h in the 14:45 plan | 150 turns, 40 min watchdog (2400 s), waits for background Workflow scouts |
+| Autopilot agent | `autopilot/run.sh`, `PROMPT.txt` | 40 min (`StartInterval` 2400) | `claude-agent` headless, 160 turns, 45 min watchdog (2700 s), stale-lock-reclaiming `mkdir` lock; primary role = feeder (`orchestrator.py add`) |
+| Heartbeat agent | `autopilot/run_heartbeat.sh`, `HEARTBEAT_PROMPT.txt` | 120 min (`StartInterval` 7200) | 80 turns, ~18 min watchdog (1100 s); read-only observer that enqueues via `orchestrator.py add` |
+| Rescan agent | `autopilot/run_rescan.sh`, `RESCAN_PROMPT.txt` | 8 h (`StartInterval` 28800) | 150 turns, 40 min watchdog (2400 s), waits for background Workflow scouts |
 | Fleet schedule | `autopilot/win_fleet_mode.sh` | 5 min (`com.skydive.winfleetmode`) | Mon–Fri 09–22 `day_capped` (85%), else `night_full` (100%); `powercfg` pushes on mode change |
 | Local Qwen4 scouts | `lq_github_round.py`, `lq_forum_round.py`, `lq_inbox_triage.py` | 25 min / 30 min / on demand | Replace claude-ds scout loops; 4 worker threads; audit: github scout saves 81% tokens, ~250 s/round |
 | Sub-agent role eval | `eval_qwen_roles.py`, `QWEN_SUBAGENT_EVAL.md` | one-shot (13:35 CST) | 3 production-shaped probes: red-team critic / heartbeat / arXiv scout; mixed verdict |
 | Audit + plan | `docs/AUDIT_PLAN_EFFICIENCY_20261221.md`, `docs/MASTER_PLAN_20261221.md` | 2026-12-21 | GPU-hour accounting, sub-agent reliability, stop-loss guardrails, execution plan |
 
 ## How it fits together
+
+> 2026-12-22 update: the scheduler is now `local_scout/orchestrator.py` (launchd `com.skydive.jobq`, 60 s tick, 6 lanes, `jobq/` queue with leases/timeouts/alerts/auto-refill); autopilot/heartbeat are observers+feeders that enqueue via `orchestrator.py add`. Basalt mesh = 9 endpoints (18082–18090) on 7 Windows hosts (node5 serves 18082+18083).
+
 
 ```
                  claude-agent (autopilot · heartbeat · rescan · promo863)
@@ -84,7 +89,7 @@ The snapshot's machine table (same render, cropped):
 | `127.0.0.1:18089` | `winbox` | `BasaltServeSys` |
 | `127.0.0.1:18090` | `pc12` | `BasaltServeSys` |
 
-Remediation per dead endpoint: `ssh <host> cmd /c "schtasks /run /tn <task>"`; create `ssh -f -N -L 127.0.0.1:$ep:127.0.0.1:8082 $host` (`ExitOnForwardFailure=yes`, `ServerAliveInterval=30`, `ServerAliveCountMax=3`) if no tunnel process matches; poll `/health` 8 × 5 s; if still down, kill and recreate the tunnel and wait 8 s more. Results go to `basalt_watchdog.log` as `RECOVERED` / `STILL DOWN`. The same 7 endpoints are the Qwen4 pool for the dashboard narrator, the GitHub/forum scouts and the inbox triage (scouts and triage round-robin over them with 4 worker threads; the narrator walks them in order until one reports loaded).
+Remediation per dead endpoint: `ssh <host> cmd /c "schtasks /run /tn <task>"`; create `ssh -f -N -L 127.0.0.1:$ep:127.0.0.1:8082 $host` (`ExitOnForwardFailure=yes`, `ServerAliveInterval=30`, `ServerAliveCountMax=3`) if no tunnel process matches; poll `/health` 8 × 5 s; if still down, kill and recreate the tunnel and wait 8 s more. Results go to `basalt_watchdog.log` as `RECOVERED` / `STILL DOWN`. The same 9 endpoints are the Qwen4 pool for the dashboard narrator, the GitHub/forum scouts and the inbox triage (scouts and triage round-robin over them with 4 worker threads; the narrator walks them in order until one reports loaded).
 
 ### Vectide router: same-request failover
 
@@ -354,7 +359,7 @@ The skydive-* family, all under [github.com/a2783187493-boop](https://github.com
 - **Single-operator scale.** One Mac Studio, ≤11 machines, one operator. No auth in front of the dashboard or the router — both are meant to bind `127.0.0.1` only; do not expose them. The router reads API keys from `~/.dsh/secrets/` at request time; no keys are stored here.
 - **Unattended agents run `--dangerously-skip-permissions`.** That is the point of autopilot / heartbeat / rescan, but the prompts' hard rules (never print secrets, don't kill running evals, only edit project files) are policy, not sandboxing. Run them under a dedicated account or VM if that matters.
 - **The audit is a snapshot, not a benchmark.** One day (00:00–14:12), 3 auditors + main verification, ±10–15% accounting error; card-level utilisation comes from single-point `nvidia-smi` samples, and `0%` on the dashboard can be sampling jitter. It measures one operator's workflow, not a general fleet-efficiency claim.
-- **Dashboard copy goes stale, and two "percent" numbers are unrelated.** `TASKS` and `GOAL["overall"] = 52` are hand-maintained constants in `dash_update.py`; the audit itself flags stale labels ("8 endpoints full", "overall 52 ≠ mean task progress 71.4"), and the docs sometimes say "8 Basalt endpoints" while `basalt_watchdog.sh` checks 7 tunnels on 6 hosts. The **52%** dashboard readiness bar has nothing to do with the **50%** GPU-hour utilisation in the audit. `dashboard_snapshot.html` is frozen — live values move.
+- **Dashboard copy goes stale, and two "percent" numbers are unrelated.** `TASKS` and `GOAL["overall"] = 56` are hand-maintained constants in `dash_update.py`; the audit itself flags stale labels ("8 endpoints full", "overall 52 ≠ mean task progress 71.4"), and the docs sometimes say "8 Basalt endpoints" while `basalt_watchdog.sh` checks 7 tunnels on 6 hosts. The **52%** dashboard readiness bar has nothing to do with the **50%** GPU-hour utilisation in the audit. `dashboard_snapshot.html` is frozen — live values move.
 - **Qwen4 narration is validated, not infallible.** `qwen_dashboard.py` feeds deterministic facts, validates JSON and falls back to deterministic notes; even so, the role eval saw fabricated filenames (2 in the red-team probe, 1 script in heartbeat) and only ~29% parse success on 272 inbox items. It is a narrator and second opinion, not an autonomous decision-maker.
 - **The router is stateful and single-process.** One process; state survives restarts only via `~/.cache/vectide_health`; `/v1/models` is a fixed two-model list (`glm-5.4`, `glm-5.3-flash`); the token-plan model map is a hard-coded name heuristic; `count_tokens` is `ceil(chars/3)`. Failover happens only before headers are committed — a mid-stream disconnect is not retried. `/_force` is unauthenticated debug surface.
 - **Windows quirks.** `nvidia-smi` over SSH has timing jitter; pc5 and node6 were simply unreachable all day and counted as offline; the `day_capped` 85% cap is a dispatcher rule, and busy hosts still reached ~85–92% duty during the day.

@@ -133,8 +133,9 @@ def fmt_tps(x, note=''):
 def vt_chan():
     try:
         st = open(os.path.join(HOME, '.cache', 'vectide_health')).read().strip()
-        if st.startswith('up'):
-            return 'Vectide · glm-5.4（claude-vt，自动路由）'
+        # 2026-12-22 daily-audit J-1: file line is '<ts> up (start) model=...'; ' up' not startswith('up')
+        if ' up' in st:
+            return 'Vectide → token-plan 自动路由 · deepseek-v4.1-flash-1214（claude-agent）'
     except Exception:
         pass
     return '阿里 token-plan · deepseek-v4.1-flash-1214（claude-ds 兜底）'
@@ -160,13 +161,13 @@ def collect_agents():
     run = bool(lc.get('com.skydive.autopilot'))
     add('autopilot', vt_chan(), run,
         rlabel(st, en, run),
-        '' if run else 'launchd 30min 间隔',
+        '' if run else 'launchd 40min 间隔',
         '编排主循环：读状态→决策→派活/写 NEXT_STEPS（运行中）' if run else '空闲，等下一轮 launchd 触发',
         fmt_tps(pick_session(sess, 'autopilot')))
     st, en = last_start_end(os.path.join(AP, 'heartbeat.log'))
     run = bool(lc.get('com.skydive.heartbeat'))
     add('heartbeat', vt_chan(), run,
-        rlabel(st, en, run), '' if run else '约 60min 间隔',
+        rlabel(st, en, run), '' if run else '约 120min 间隔',
         '定时心跳：机队利用率检查 + 补队列' if run else '空闲',
         fmt_tps(pick_session(sess, 'heartbeat')))
     rs = tail_lines(os.path.join(AP, 'rescan.log'), 600, 200)
@@ -174,11 +175,20 @@ def collect_agents():
     for l in reversed(rs):
         if 'Round' in l:
             rtxt = l[:60]; break
+    # 2026-12-22 daily-audit E-5: prefer newest rescan_rNN.md for the round label (rescan.log may only mention older rounds)
+    try:
+        _rfs = sorted(glob.glob(os.path.join(ROOT, 'rescan_r[0-9]*.md')), key=os.path.getmtime)
+        if _rfs:
+            _m = re.search(r'rescan_r(\d+)', os.path.basename(_rfs[-1]))
+            if _m:
+                rtxt = f'Round {_m.group(1)} 已落盘（{time.strftime("%m-%d %H:%M", time.localtime(os.path.getmtime(_rfs[-1])))}）'
+    except Exception:
+        pass
     st2, en2 = last_start_end(os.path.join(AP, 'rescan.log'))
     run = bool(lc.get('com.skydive.rescan'))
     add('rescan', '阿里 token-plan · deepseek-v4.1-flash-1214 → Workflow 6 scout + 综合 + 对抗审稿', run,
-        rtxt or (st or ''), '4h 间隔' if not run else '',
-        '第 19 轮前沿调研（6 scout 并行：HF/GitHub/arXiv/榜单/中文源/引擎）' if run else '空闲',
+        rtxt or (st or ''), '8h 间隔' if not run else '',
+        '前沿调研（6 scout 并行：HF/GitHub/arXiv/榜单/中文源/引擎）' if run else '空闲',
         fmt_tps(pick_session(sess, 'rescan')))
     st, en = last_start_end(os.path.join(HOME, 'claude-code/promo863/promo863.log'))
     run = bool(lc.get('com.skydive.promo863'))
@@ -197,20 +207,14 @@ def collect_agents():
         if ct and sec: rt_tps = f"{ct / sec:.0f} tok/s（{ct} tok / {sec:.0f}s）"
     except Exception:
         pass
-    rt_run = proc_alive('redteam_critic.py')
+    rt_run = proc_alive('[r]edteam_critic.py')
     add('redteam_critic', 'Vectide · glm-5.4（每 ~45min 一次）', rt_run,
         ('上次 ' + m.group(1)[9:11] + ':' + m.group(1)[11:13]) if m else '', '~45min 循环',
         '红队审查报告已出：' + (rtt.split(' -> ')[0][:60] if rtt else '等待'), rt_tps)
     lq = tail_lines(os.path.join(ROOT, 'local_scout/lq_scout.log'), 3, 200)
     lastlq = next((l for l in reversed(lq) if 'LQ round' in l), '')
-    add('lq-scout-github', '本地 Qwen4-35B-A3B · Basalt 端点（Python 脚本）', bool(lc.get('com.skydive.lq-scout-github')),
-        lastlq[:70], '25min 一次',
-        lastlq or 'GitHub 关键词搜索 + README 摘要')
     lf = tail_lines(os.path.join(ROOT, 'local_scout/lq_forum_scout.log'), 3, 200)
     lastlf = next((l for l in reversed(lf) if 'LQ forum round' in l), '')
-    add('lq-scout-forum', '本地 Qwen4-35B-A3B · Basalt 端点（Python 脚本）', bool(lc.get('com.skydive.lq-scout-forum')),
-        lastlf[:70], '30min 一次',
-        lastlf or 'HN/arXiv/HF/Lobsters 摘要筛选')
     try:
         qs = json.load(open(os.path.join(ROOT, 'qwen4_load/state.json')))
         qtxt = f"done {qs.get('done')} / pending {qs.get('pending')}（ok {qs.get('ok')} err {qs.get('err')}，decode {qs.get('metrics_decode_tps', 0):.1f} tok/s）"
@@ -235,7 +239,7 @@ def collect_agents():
     add('gp-rel-rewrite', '本地 Qwen4-35B-A3B · Basalt 6 端（指令改写任务）', prun, psum, '',
         ('运行中；' if prun else '已停（STOP_LOSS 质量门：only_1_valid 难例太多）；') + psum)
     # qwen-dashboard (self, 120s)
-    self_run = proc_alive('qwen_dashboard.py')
+    self_run = ('getpid' in open('/proc/self/status').read()) if False else True  # 2026-12-22 daily-audit: this row is built BY qwen_dashboard itself (it is running now); pgrep never matches own ancestors
     qd_tps = '—'
     try:
         lgl = tail_lines(os.path.join(ROOT, 'local_scout', 'qwen_dashboard.log'), 1, 300)
@@ -276,6 +280,17 @@ def build_prompt(agents, machines):
     for m in machines:
         lines.append(f"- {m['key']} ({m['status']}): util={m['util']}% mem={m['mem']} note={m['note']}")
     lines.append('')
+    try:
+        import json as _j
+        _st = _j.load(open(os.path.join(ROOT, 'local_scout/jobq/state.json')))
+        _ls = []
+        for _k, _v in _st.get('lanes', {}).items():
+            _ls.append(f"{_k}={_v.get('status')} job={_v.get('job') or '-'} q={_v.get('queue_depth')} ({_v.get('detail')})")
+        lines.append('## 调度队列（jobq/state.json ' + str(_st.get('ts', '')) + '）')
+        lines.append('; '.join(_ls))
+        lines.append('')
+    except Exception:
+        pass
     lines.append('## NEXT_STEPS 顶部（最近一轮状态 + 下一轮计划）')
     try:
         ns = open(NS, encoding='utf-8').read()
@@ -283,9 +298,6 @@ def build_prompt(agents, machines):
     except Exception:
         pass
     lines.append('')
-    if not any(a['name'] == 'gp-rel-rewrite' and a['state'] == 'running' for a in agents):
-        lines.append('注意：Basalt 端点（lan5070b/pc6/winbox/pc12/node5/node8）当前没有批量队列在跑（改写任务已停）；'
-                     '说到这些机器的"在干什么"时写「Basalt Qwen4 端点，空闲待命（仅 scout/临时调用）」之类，不要写"改写中/运行中"。')
     names = [a['name'] for a in agents]
     mkeys = [m['key'] for m in machines]
     sys = ('你是「Skydive 小模型」项目看板的实时维护员（Qwen4-35B-A3B）。只依据给你的实测事实，不编造数字/文件名；'
@@ -298,8 +310,8 @@ def build_prompt(agents, machines):
             '要求：\n'
             f'- agents 的键必须恰好是这些（一个不能少）：{json.dumps(names, ensure_ascii=False)}\n'
             f'- machines 的键必须恰好是这些（一个不能少）：{json.dumps(mkeys, ensure_ascii=False)}\n'
-            '- plan_24h 来源：NEXT_STEPS 的下一步/ETA + 已知定时任务（autopilot 每30min、heartbeat 每小时、rescan 4h、'
-            'lq scouts 25/30min、redteam 45min）+ 事实里的 ETA（如任务完成时刻、Vectide 15:00 重置、备份完成等）。'
+            '- plan_24h 来源：NEXT_STEPS 的下一步/ETA + 已知定时任务（autopilot 每40min、heartbeat 每2h、rescan 8h、'
+            'redteam 45min）+ 事实里的 ETA（如任务完成时刻、Vectide 15:00 重置、备份完成等）。'
             '若某时段没有明确计划，写「持续监控/自动循环」即可。估算的时间在 what 里注明「约」。\n\n'
             + '\n'.join(lines))
     return [{'role': 'system', 'content': sys}, {'role': 'user', 'content': user}]

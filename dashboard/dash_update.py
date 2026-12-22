@@ -80,23 +80,24 @@ def collect_machines():
     ms = []
     local = probe_local()
     ms.append({"key": "Mac Studio", "name": "Mac Studio (本机)", "addr": "127.0.0.1", "gpu": "M1 Max 32G", "status": "up" if local["ok"] else "down",
-               "util": None, "mem": "—", "note": f"Qwen4 35B-A3B ({local['proc'] or '?'}) :8080 health={'ok' if local['ok'] else 'DOWN'} · 384K ctx + 视觉"})
-    c = probe_5090()
-    if c.get("ok"):
-        ms.append({"key": "cpod5090", "name": "cpod5090 (云)", "addr": "<cloud-host>", "gpu": "RTX 5090 32G", "status": "up",
-                   "util": c.get("util"), "mem": f"{c.get('mem_used_mb',0)//1024}/{c.get('mem_total_mb',0)//1024}G",
-                   "note": c.get("eval","")[:130] or c.get("queue","")[:130]})
+               "util": None, "mem": "—", "note": f"Qwen4 35B-A3B ({local['proc'] or '?'}) :8080 health={'ok' if local['ok'] else 'DOWN'} · 1M ctx + 视觉"})
+    g5090 = probe_5090()
+    if g5090 and g5090.get("ok"):
+        ms.append({"key": "cpod5090", "name": "cpod5090 (临时)", "addr": "<cloud-host>:24989", "gpu": "RTX 5090 32G", "status": "up",
+                   "util": g5090.get("util"), "mem": f"{g5090.get('mem_used_mb')}/{g5090.get('mem_total_mb')}M",
+                   "note": ("临时续开至 12-23 09:30 · " + (g5090.get("eval") or ""))[:140]})
     else:
-        ms.append({"key": "cpod5090", "name": "cpod5090 (云)", "addr": "<cloud-host>", "gpu": "RTX 5090 32G", "status": "down", "util": None, "mem": "—", "note": "ssh 超时(可偶发)"})
+        ms.append({"key": "cpod5090", "name": "cpod5090 (离线)", "addr": "—", "gpu": "RTX 5090 32G", "status": "down/unknown",
+                   "util": None, "mem": "—", "note": "临时续开至 2026-12-23 09:30；当前不可达"})
     targets = [
         ("lan5070a", "lan5070a", "<lan-ip>", "RTX 5070 12G", "lan5070a", "UI-Venus-1.5-2B grounder :8791 待命"),
         ("lan5070b", "lan5070b", "<lan-ip> / .10.65", "RTX 5070 12G", "lan5070b", "Basalt Qwen4 端点 :8082（隧道 18084）"),
-        ("pc5", "pc5", "<lan-ip> / .10.81", "RTX 5060 Ti 8G", "pc5", "不可达"),
+        ("pc5", "pc5", "<lan-ip> / .10.81", "RTX 5060 Ti 8G", "pc5", "Basalt Qwen4 端点 :8082（反向隧道 18085）"),
         ("pc6", "pc6", "<lan-ip> / .10.163", "RTX 5060 Ti 8G", "pc6", "Basalt Qwen4 端点 :8082（隧道 18086）"),
         ("winbox", "winbox", "<lan-ip>", "RTX 5060 Ti 8G", "winbox", "Basalt Qwen4 端点 :8082（隧道 18089）"),
         ("pc12", "pc12", "<lan-ip>", "RTX 5060 Ti 8G", "pc12", "Basalt Qwen4 端点 :8082（隧道 18090）"),
         ("node5", "新5060-1 (DESKTOP-7567104)", "<lan-ip>", "RTX 5060 Ti 8G", "node5", "Basalt Qwen4 端点 :8082（隧道 18082/18083）"),
-        ("node6", "新5060-2 (DESKTOP-0733030)", "<lan-ip>", "RTX 5060 Ti 8G", "node6", "在线"),
+        ("node6", "新5060-2 (DESKTOP-0733030)", "<lan-ip>", "RTX 5060 Ti 8G", "node6", "Basalt Qwen4 端点 :8082（隧道 18087）"),
         ("node8", "node8 (DESKTOP-0996523)", "<lan-ip>", "RTX 5060 Ti 8G", "node8", "Basalt Qwen4 端点 :8082（隧道 18088）"),
     ]
     try:
@@ -122,7 +123,8 @@ def read_logs():
     if os.path.exists(ns):
         info["next_steps_mtime"] = time.strftime("%m-%d %H:%M", time.localtime(os.path.getmtime(ns)))
     try:
-        info["rescan_mtime"] = time.strftime("%m-%d %H:%M", time.localtime(os.path.getmtime("~/claude-code/scratch/rescan_r6.md")))
+        _rs = sorted(glob.glob("~/claude-code/scratch/rescan_r[0-9]*.md"), key=os.path.getmtime)
+        info["rescan_mtime"] = time.strftime("%m-%d %H:%M", time.localtime(os.path.getmtime(_rs[-1]))) if _rs else None
     except Exception:
         pass
     return info
@@ -143,30 +145,99 @@ def read_queue():
         pass
     return {}
 
+def refresh_progress():
+    try:
+        import importlib.util
+        p = os.path.join(HOME, "claude-code", "scratch", "local_scout", "progress_engine.py")
+        spec = importlib.util.spec_from_file_location("progress_engine", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.refresh()
+    except Exception:
+        pass
+
+def load_progress():
+    try:
+        d = json.load(open(os.path.join(HOME, "claude-code", "scratch", "local_scout", "progress.json")))
+        tasks = [(t["name"], int(t["pct"]), t.get("note", ""), t.get("state", "进行中")) for t in d["tasks"]]
+        goal = d["goal"]
+        if tasks and isinstance(goal, dict) and "overall" in goal:
+            return tasks, goal
+    except Exception:
+        pass
+    return TASKS, GOAL
+
+def refresh_sched():
+    try:
+        import importlib.util
+        p = os.path.join(HOME, "claude-code", "scratch", "local_scout", "scheduler_stats.py")
+        spec = importlib.util.spec_from_file_location("scheduler_stats", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.refresh()
+    except Exception:
+        pass
+
+def read_sched():
+    try:
+        s = json.load(open(os.path.join(HOME, "claude-code", "scratch", "local_scout", "scheduler_stats.json")))
+        if isinstance(s, dict): return s
+    except Exception:
+        pass
+    return {}
+
+def read_product():
+    try:
+        p = json.load(open(os.path.join(HOME, "claude-code", "scratch", "local_scout", "product_readiness.json")))
+        if isinstance(p, dict): return p
+    except Exception:
+        pass
+    return {}
+
+def refresh_acceptance():
+    try:
+        import importlib.util
+        p = os.path.join(HOME, "claude-code", "scratch", "local_scout", "acceptance_24h.py")
+        spec = importlib.util.spec_from_file_location("acceptance_24h", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.refresh()
+    except Exception:
+        pass
+
+def read_acceptance():
+    try:
+        a = json.load(open(os.path.join(HOME, "claude-code", "scratch", "local_scout", "acceptance_24h.json")))
+        if isinstance(a, dict): return a
+    except Exception:
+        pass
+    return {}
+
 TASKS = [
-    ("单步 Grounder 选型（阶段 1）", 96, "Solfan v1 SSv2 95.51/96.11 · UI-Venus 67.68% SS-Pro / 93.95 SSv2（开源 skydive-grounder）· 拒答/验证/仲裁 多条线封线（refusal SFT、probe、PACE、VLR、sspro_roll…）", "已完成"),
-    ("数据 & 训练（阶段 2）", 64, "GP-rel 线走完并封线：v1 pilot SUCCESS→v2 PARTIAL→v3f NULL→anchor NO-GAIN→v3 STOP→UIV-LoRA 边界 NULL → 全线关闭；改写 QA 94.2%；UIV 错例归因 2,600+（53% 选错干扰项）；SFT 135k/343k/713k", "进行中"),
-    ("推理引擎 & 本机 Qwen4", 96, "Splash-M1 1.8.2-m1.1（prefill 394、decode 79–93 tok/s）；Basalt 5060Ti 161 / 5070 370–473 / 5090 1088+ tok/s；OXIL/mote/Strata 不如 → 不换", "进行中"),
-    ("Skydive 式流式管线（阶段 3）", 63, "freefall 3 阶段；AX-first 258–351ms vs OCR 467–580ms；增量 OCR + wait_change（see→click 59–125ms）；stream pick 分析 + clean bench（rule 163.8 / qwen 400.6 / cascade 286.6 ms）", "进行中"),
-    ("多步 Agent & 端到端评测", 58, "MockOS 51 题 50/51 (98%)；MockOS-Hard 16 题修 calc_verify guard 2 bug 后 192/192=100%（clean 51 306/306）；Qwen3.5-0.8B 0/16；OSWorld small39 9/39、fix1–3 1/26、vtplanner 0/26 → harness 止损", "进行中"),
+    ("单步 Grounder 选型（阶段 1）", 97, "Solfan v1 SSv2 95.51/96.11 · UI-Venus 67.68% SS-Pro / 93.95 SSv2（开源 skydive-grounder）；新增 SS-Pro 1080p-side 46.81% (UIV) / SSv2-variants 93–95% report-only；拒答/验证/仲裁多条线封线", "已完成"),
+    ("数据 & 训练（阶段 2）", 70, "GP-rel 线封线（v1→…→UIV-LoRA 边界 NULL）；**Planner SFT（Qwen3.5-0.8B）成功**：clean51 98%（50/51）· Hard16 100%（16/16 in-domain），held-out clean_val20 77.8%（7/9）· 未见 Hard16 50%（8/16，zero-shot 0/16）；Hard 4-fold CV 11/16；clean 教师波次 r8–r49（r32+ 357/轮，去重唯一 4715）", "进行中"),
+    ("推理引擎 & 本机 Qwen4", 96, "Splash-M1 1.8.2-m1.1（Qwen4-35B abliterated，1M ctx + vision）；Basalt 9 端 vision=dynamic（node6 停→8 健康；clean 波次 7 端在跑）；5060Ti 161 / 5070 370–473 tok/s；OXIL/mote/Strata 不如 → 不换", "进行中"),
+    ("Skydive 式流式管线（阶段 3）", 63, "freefall 3 阶段；AX-first 258–351ms vs OCR 467–580ms；增量 OCR + wait_change（see→click 59–125ms）；stream pick 分析 + clean bench（rule 163.8 / qwen 400.6 / cascade 286.6 ms）；stream_opt 复测 NEGATIVE（cascade p50 363.5ms）", "进行中"),
+    ("多步 Agent & 端到端评测", 64, "MockOS 51 题 98%；MockOS-Hard 16 题：r7_hard_n10 160/160=100%（N=10），累计 N=24 383/384=99.7%；**小模型 planner 蒸馏成立**：Qwen3.5-0.8B SFT in-domain 98%/100%、held-out 77.8%/50%（zero-shot 2/51、0/16）；OSWorld harness 止损", "进行中"),
     ("全模态 / 语音（阶段 4）", 55, "语音级联 1.05s；early-commit 投机 prefill 1076.8→470.7ms（2.29×，达标 ≤0.65s；14/14 commit）；Qwen4 偶发英文 CoT 泄漏待修；麦克风未测", "进行中"),
-    ("机队接入 / 算力利用", 95, "7/7 Basalt 端点（pc6 修复）+ watchdog + vectide_router 实时切换 + 看板 tok/s/qwen-dashboard + 审计（GPU-h 有效 50%）；9 个开源仓 + 每晚 0 点自动同步", "进行中"),
+    ("机队接入 / 算力利用", 96, "orchestrator 常驻调度（6 lane：gpu5090 临时至 12-23 09:30 / gpu5070a / basalt / splash / mac / node6）；Basalt 9 端全 vision（node6 停→8 健康/7 在波次）；每日 01:00 全面自检 + 9 个开源仓 nightly + 看板队列/利用率自检；vectide_router 实时切换", "进行中"),
 ]
 GOAL = {
-    "overall": 56,
-    "asof": "手动校准 2026-12-21 17:10",
+    "overall": 59,
+    "asof": "手动校准 2026-12-22 09:25",
     "v01": "全速并行几天到 1 周",
     "p90": "乐观 4–8 周",
     "skydive": "≤2B 不可能；12–24 个月研究级",
 }
 
-def render(ms, logs, ts, extra=None, queue=None):
+def render(ms, logs, ts, extra=None, queue=None, sched=None):
+    tasks, goal = load_progress()
     def esc(s): return html.escape(str(s or ""))
     def bar(pct, color="#4ade80"):
         return f'<div class="bar"><div class="fill" style="width:{pct}%;background:{color}"></div></div>'
     rows = "".join(
         f'<tr><td>{esc(n)}</td><td>{bar(p)}<span class="pct">{p}%</span></td><td class="note">{esc(d)}</td><td>{esc(st)}</td></tr>'
-        for n, p, d, st in TASKS)
+        for n, p, d, st in tasks)
     extra = extra or {}
     brain_ts = extra.get("brain_ts", "")
     overview = extra.get("overview", "")
@@ -201,7 +272,7 @@ def render(ms, logs, ts, extra=None, queue=None):
               f'<div style="margin-top:4px">{esc(overview)}</div></div>')
     mrow = ""
     for m in ms:
-        st = m["status"]; dot = "g" if st == "up" else ("y" if st in ("ssh未解", "down/unknown") else "r")
+        st = m["status"]; dot = "g" if st == "up" else ("y" if st in ("ssh未解", "down/unknown", "retired") else "r")
         util = m.get("util")
         u = (f'<span class="util u{min(100, int(util or 0)) // 25}">{util}%</span>' if util is not None else "—")
         doing = md.get(m.get("key", ""), "") or md.get(m["name"], "")
@@ -211,21 +282,65 @@ def render(ms, logs, ts, extra=None, queue=None):
     for lane, l in (q.get("lanes") or {}).items():
         lst = l.get("status", "")
         ldot = {"busy": "g", "external": "g", "partial": "g", "leased": "y", "idle": "r", "down": "r"}.get(lst, "y")
+        if lst == "idle" and l.get("idle_s"):
+            lst = f"{lst} ({int(l['idle_s'])//60}m)" 
         cur = l.get("job") or "—"
         if l.get("job") and l.get("elapsed_s") is not None:
             cur += f" ({int(l['elapsed_s'])//60}m{l['elapsed_s']%60:02d}s)"
         qq = ", ".join(l.get("queue") or []) or "—"
         qrow += (f'<tr><td><span class="dot {ldot}"></span>{esc(lane)}</td><td>{esc(lst)}</td>'
                  f'<td class="doing">{esc(cur)}</td><td class="note">{esc(qq)}</td>'
-                 f'<td>{l.get("queue_depth", 0)}</td><td class="note">{esc(("%.1f" % l["active_24h_pct"]) if isinstance(l.get("active_24h_pct"), (int, float)) else "—")}%</td>'
+                 f'<td>{l.get("queue_ready", l.get("queue_depth", 0))}/{l.get("queue_depth", 0)}</td><td class="note">{esc(("%.1f" % l["active_24h_pct"]) if isinstance(l.get("active_24h_pct"), (int, float)) else "—")}%</td>'
                  f'<td class="note">{esc(l.get("detail", ""))}</td></tr>')
     if not qrow:
         qrow = '<tr><td colspan="7" class="note">（orchestrator state.json 缺失）</td></tr>'
     qal = "".join(f'<div class="note">· {esc(a)}</div>' for a in (q.get("alerts") or [])[-3:])
     qhtml = (f'<h2>资源调度队列 <span class="sub">orchestrator · 每 60s · mode={esc(q.get("mode", "?"))} · '
              f'pending={q.get("pending_total", 0)} · running={q.get("running_total", 0)} · {esc(q.get("ts", ""))}</span></h2>'
-             f'<div class="card"><table><tr><th>lane</th><th>状态</th><th>当前任务</th><th>排队</th><th>深度</th><th>24h活跃</th><th>探测</th></tr>{qrow}</table>{qal}</div>')
-    goalbar = bar(GOAL["overall"], "#60a5fa")
+             f'<div class="card"><table><tr><th>lane</th><th>状态</th><th>当前任务</th><th>排队</th><th>可跑/深度</th><th>24h活跃</th><th>探测</th></tr>{qrow}</table>{qal}</div>')
+    sched = sched or {}
+    sl = sched.get("lanes") or {}
+    srow = ""
+    for lane in ["gpu5090", "gpu5070a", "basalt", "splash", "mac", "node6"]:
+        d = sl.get(lane) or {}
+        st = d.get("status", "?")
+        ldot = {"busy": "g", "partial": "g", "external": "g", "leased": "y", "idle": "r", "down": "r"}.get(st, "y")
+        gaps = "; ".join(f"{g.get('start')}-{g.get('end')} {g.get('min')}m({g.get('status')})" for g in (d.get("gaps_6h") or [])[:3]) or "—"
+        srow += (f'<tr><td><span class="dot {ldot}"></span>{esc(lane)}</td><td>{esc(st)}</td>'
+                 f'<td>{esc(d.get("active_1h"))}%</td><td>{esc(d.get("active_6h"))}%</td><td>{esc(d.get("active_24h"))}%</td>'
+                 f'<td>{esc(d.get("gap_min_6h"))}m</td><td class="note">{esc(gaps)}</td></tr>')
+    if not srow:
+        srow = '<tr><td colspan="7" class="note">（scheduler_stats.json 缺失）</td></tr>'
+    qs = sched.get("queue") or {}
+    gp = sched.get("goodput_24h") or {}
+    be = sched.get("basalt_endpoints") or {}
+    rec = " / ".join(f"r{x.get('round')}:{x.get('active')}/{x.get('slots')}" for x in (be.get("recent") or [])[-4:]) or "—"
+    skipped = ", ".join(f"{k}×{v}" for k, v in sorted((be.get("skips_by_host_all_waves") or {}).items(), key=lambda kv: -kv[1])) or "—"
+    acc = read_acceptance()
+    acc_txt = ""
+    if acc:
+        fails = [c["name"] for c in (acc.get("checks") or []) if not c.get("ok")]
+        acc_txt = (f'<div class="note" style="margin-top:6px;color:#f59e0b"><b>24h 无人值守验收：{esc(acc.get("phase"))}</b> · '
+                   f'观察 {esc(acc.get("elapsed_h"))}/{esc(acc.get("required_h"))}h · {esc(acc.get("statement",""))}'
+                   + (f' · 未过项: {esc(", ".join(fails))}' if fails else '') + '</div>')
+    schtml = (f'<h2>调度效率 / 空档审计 <span class="sub">自动 · {esc(sched.get("ts", ""))} · 看 1h/6h 短窗口，别只看 24h 均值</span></h2>'
+              f'<div class="card"><table><tr><th>lane</th><th>当前</th><th>近 1h</th><th>近 6h</th><th>24h</th><th>6h 空档</th><th>6h 内空档区间（idle=没活 / down=机器不可达）</th></tr>{srow}</table>'
+              f'<div class="note" style="margin-top:6px">队列: pending={esc(qs.get("pending"))} running={esc(qs.get("running"))} · 非延迟 job 等待 median={esc(qs.get("wait_median_min"))}m p90={esc(qs.get("wait_p90_min"))}m (n={esc(qs.get("wait_n_under30m"))}) · '
+              f'24h 完成 {esc(gp.get("finished"))} 个 / rc0 {esc(gp.get("ok_pct"))}% · '
+              f'Basalt 端点最近波次活跃: {esc(rec)}（均 {esc(be.get("avg_active"))}/{esc(be.get("avg_slots"))}；历史缺勤 {esc(skipped)}）</div>'
+              f'{acc_txt}</div>')
+    prod = read_product()
+    prow = ""
+    for x in (prod.get("rows") or []):
+        prow += (f'<tr><td>{esc(x.get("area"))}</td><td class="note">{esc(x.get("value"))}</td>'
+                 f'<td><b>{esc(x.get("status"))}</b></td></tr>')
+    if not prow:
+        prow = '<tr><td colspan="3" class="note">（product_readiness.json 缺失）</td></tr>'
+    prohtml = (f'<h2>产品就绪度 <span class="sub">只看真实场景 / 独立复现 / 端到端 p50-p95 / 可运行交付 · {esc(prod.get("updated", ""))}</span></h2>'
+               f'<div class="card"><div class="big" style="font-size:18px;color:#f59e0b">{esc(prod.get("status", "未评估"))}</div>'
+               f'<div class="note" style="margin:4px 0 8px">{esc(prod.get("note", ""))}</div>'
+               f'<table><tr><th>领域</th><th>真实读数（含口径）</th><th>状态</th></tr>{prow}</table></div>')
+    goalbar = bar(goal["overall"], "#60a5fa")
     return f"""<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta http-equiv="refresh" content="30">
 <title>Skydive 任务看板</title>
 <style>
@@ -247,16 +362,18 @@ small{{color:#6b7280}}
 </style></head><body><div class="wrap">
 <h1>Skydive 小模型 · 任务进度看板 <span class="sub">— 自动刷新 30s · 生成于 {ts}</span></h1>
 <div class="card"><div style="display:flex;align-items:center;gap:14px">
-<div class="big">{GOAL['overall']}%</div><div style="flex:1">{goalbar}<div class="sub">到「真 Skydive 90% 体验」的综合到位度（粗估 · {esc(GOAL.get("asof", ""))}）</div></div></div>
+<div class="big">{goal['overall']}%</div><div style="flex:1">{goalbar}<div class="sub">内部研究活动记账（非产品完成度/非 Skydive 达成度）· {esc(goal.get("asof", ""))} · {esc(goal.get("basis", ""))}</div></div></div>
 <div class="mile" style="margin-top:10px">
-<div class="m"><b>可用 v0.1</b><br><small>60–75% 体验 · p50 0.5–1s · 多步 50–70%</small><br>{esc(GOAL['v01'])}</div>
-<div class="m"><b>接近 90% 体验</b><br><small>2–4B 快模型 + 35B-A3B 云规划器 + 流式管线</small><br>{esc(GOAL['p90'])}</div>
-<div class="m"><b>真·Skydive 同级</b><br><small>Terra 级 + 276ms + 全模态</small><br>{esc(GOAL['skydive'])}</div>
+<div class="m"><b>可用 v0.1</b><br><small>60–75% 体验 · p50 0.5–1s · 多步 50–70%</small><br>{esc(goal.get('v01', ''))}</div>
+<div class="m"><b>接近 90% 体验</b><br><small>2–4B 快模型 + 35B-A3B 云规划器 + 流式管线</small><br>{esc(goal.get('p90', ''))}</div>
+<div class="m"><b>真·Skydive 同级</b><br><small>Terra 级 + 276ms + 全模态</small><br>{esc(goal.get('skydive', ''))}</div>
 </div></div>
+{prohtml}
 {ov}
-<h2>任务进度表</h2>
+<h2>内部研究活动记账 <span class="sub">里程碑加权积分，只统计内部活动，<b>不是</b>产品完成度或 Skydive 达成度</span></h2>
 <div class="card"><table><tr><th>任务</th><th>进度</th><th>说明</th><th>状态</th></tr>{rows}</table></div>
 {qhtml}
+{schtml}
 <h2>子智能体在干什么 <span class="sub">（本地 Qwen4 实时维护）</span></h2>
 <div class="card"><table><tr><th>子智能体</th><th>模型 / 通道</th><th>状态</th><th>在干什么</th><th>tok/s（最近一轮）</th><th>最近 / 下次</th></tr>{arow}</table></div>
 <h2>未来 1–24h 规划</h2>
@@ -265,7 +382,7 @@ small{{color:#6b7280}}
 <div class="card"><table><tr><th>机器</th><th>GPU</th><th>利用率</th><th>显存</th><th>在干什么</th><th>固定备注</th></tr>{mrow}</table></div>
 <h2>自动推进 / 定时任务</h2>
 <div class="card"><div class="grid">
-<div><b>launchd 定时任务</b><br><small>autopilot 30min（claude-ds/token-plan）· heartbeat 60min · rescan 4h · lq-scout-github 25min + lq-scout-forum 30min（本地 Qwen4）· qwen 看板维护 120s · 本看板 60s<br>qwen 看板维护: {esc(brain_ts or '未就绪')} · NEXT_STEPS 更新: {esc(logs.get('next_steps_mtime','?'))}</small></div>
+<div><b>launchd 定时任务</b><br><small>autopilot 40min · heartbeat 120min · rescan 8h · basalt watchdog 5min · winfleetmode 5min · qwen 看板维护 120s · 本看板 60s（实测 ~65s）<br>qwen 看板维护: {esc(brain_ts or '未就绪')} · NEXT_STEPS 更新: {esc(logs.get('next_steps_mtime','?'))}</small></div>
 <div><b>autopilot 最近日志</b><br><small>{esc(logs.get('autopilot_tail','')[:200])}</small></div>
 </div></div>
 <p class="sub">数据源: ssh 探测 + nvidia-smi + 本地 health + NEXT_STEPS / autopilot.log。脚本: ~/tools/dash_update.py（launchd com.skydive.dashboard）。</p>
@@ -273,13 +390,19 @@ small{{color:#6b7280}}
 
 def main():
     ts = time.strftime("%Y-%m-%d %H:%M:%S")
+    refresh_progress()
+    refresh_sched()
+    refresh_acceptance()
+    tasks, goal = load_progress()
+    sched = read_sched()
     ms = collect_machines()
     logs = read_logs()
     extra = read_extra()
     queue = read_queue()
-    status = {"ts": ts, "goal": GOAL, "tasks": [{"name": n, "pct": p, "note": d, "state": st} for n, p, d, st in TASKS], "machines": ms, "logs": logs, "brain": extra, "queue": queue}
+    prod = read_product()
+    status = {"ts": ts, "goal": goal, "tasks": [{"name": n, "pct": p, "note": d, "state": st} for n, p, d, st in tasks], "machines": ms, "logs": logs, "brain": extra, "queue": queue, "sched": sched, "product": prod}
     try:
-        html_txt = render(ms, logs, ts, extra, queue)
+        html_txt = render(ms, logs, ts, extra, queue, sched)
         tmp = OUT_JSON + ".tmp"
         json.dump(status, open(tmp, "w"), ensure_ascii=False, indent=1)
         os.replace(tmp, OUT_JSON)
@@ -292,6 +415,9 @@ def main():
         chk = f"{ts} machines={len(remote)} util_ok={len(have)}"
         if len(have) < max(1, len(remote) // 2):
             chk += " ALERT util_missing_majority"
+        _down = [m.get("key") for m in remote if m.get("util") is None and m.get("status") != "up"]
+        if _down:
+            chk += " down=" + ",".join(str(x) for x in _down)
         try:
             open(os.path.join(HOME, "claude-code", "scratch", "local_scout", "dashboard_health.log"), "a").write(chk + "\n")
         except Exception:

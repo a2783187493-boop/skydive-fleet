@@ -160,7 +160,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/v1/models') {
       const now = new Date().toISOString();
-      const ids = ['glm-5.4', 'glm-5.3-flash'];
+      const ids = ['deepseek-v4.1-flash-1214', 'deepseek-v4.1-flash-1017'];  // 2026-12-22 daily-audit J-4: default model since 17:48
       return sendJson(res, 200, { data: ids.map((id) => ({ id, type: 'model', display_name: id, created_at: now })), has_more: false });
     }
     if (req.method === 'POST' && url.pathname === '/v1/messages/count_tokens') {
